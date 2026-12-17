@@ -1,0 +1,11 @@
+{
+ "schema":"REPROGEN_CICLO_1",
+ "farms":[{"name":"Fazenda Exemplo","animals":[
+  {"id":"0007","type":"Matriz","sex":"F","lot":"A","events":[
+   {"kind":"Parto","date":"2026-02-12","outcome":"Nascido vivo"},
+   {"kind":"IATF","date":"2026-06-01","bull":"Touro exemplo"},
+   {"kind":"DG","date":"2026-07-03","result":"Prenha"}]},
+  {"id":"0019","type":"Bezerro","sex":"F","birth":"2026-02-12","weight":32,"mother":"0007","events":[
+   {"kind":"Desmama","date":"2026-10-12","kg":195}]}
+ ]}]
+}
