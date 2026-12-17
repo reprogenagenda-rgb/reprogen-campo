@@ -1,0 +1,203 @@
+<!doctype html><html lang="pt-BR"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>REPROGEN • Ciclo do rebanho</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5ef;color:#15392f;font:16px system-ui}main,header>div{max-width:990px;margin:auto;padding:20px}header{background:#103c32;color:white;border-bottom:4px solid #b4db74}b{letter-spacing:.07em}header b{color:#d4f69f}h1{font-size:clamp(25px,4vw,34px);margin:12px 0}h2{font-size:20px}button,input,select{font:inherit;border-radius:10px;padding:12px;border:1px solid #d2ddd4;background:white;color:inherit;min-width:0;max-width:100%}button,summary{cursor:pointer;font-weight:600}button:hover,.active{background:#dcf1c4;border-color:#87ac67}.primary{background:#196349;color:white;border-color:transparent}.primary:hover{background:#194537}header select,header button{color:#15392f}.row,.tiles{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:12px 0}.row>*:first-child{flex:1}.tiles{display:grid;grid-template-columns:repeat(4,1fr)}.tiles button{text-align:left;font-size:14px}.tiles strong{display:block;font-size:28px}small,label{font-size:14px;color:#526f63}label{display:grid;gap:5px;margin:11px 0}dialog,article,details{border:1px solid #dce3d8;border-radius:16px;padding:17px;background:white;color:inherit;margin-bottom:14px}dialog{width:470px;margin:auto;max-height:90dvh}dialog::backdrop{background:#102f29aa}span{background:#e7f0df;border-radius:9px;padding:5px 9px;font-size:13px}p{line-height:1.5;overflow-wrap:anywhere}.item{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;border:0;border-bottom:1px solid #edf0ed;border-radius:0;gap:10px;overflow-wrap:anywhere}.item small{display:block;margin-top:4px}.item span{text-align:right}#notice{color:#975016}hr{border:0;border-top:1px solid #dae3da}@media(max-width:600px){.tiles{grid-template-columns:1fr 1fr}main,header>div{padding:14px}article{padding:12px}.row button{font-size:14px}#query{flex-basis:100%}}
+</style>
+<header><div><b>REPROGEN</b>　 /　 CAMPO　 ·　 PILOTO
+<h1>Ciclo do rebanho</h1><div class=row><select aria-label="Fazenda" id=farm></select><button onclick="newFarm()">+ Fazenda</button></div></div></header>
+<main>
+<small id=mode></small>
+<div class=tiles id=stats></div>
+<div class=row><button class=primary onclick="animal()">+ Animal</button><button onclick="eventForm('Parto')">Parto</button><button onclick="eventForm('Desmama')">Desmama</button><button onclick="eventForm('IATF')">Reprodução</button></div>
+<article><div class=row><input placeholder="Buscar brinco, RFID, mãe ou lote" id=query oninput="list()"><select id=filter onchange="list()"></select></div><div id=rows></div></article>
+<details><summary>Importar e exportar fazendas</summary><p>Para abrir uma cópia em outro aparelho, importe em uma base vazia. Se um brinco já existir com dados diferentes, o arquivo inteiro será bloqueado. Selecione um JSON completo do Campo, DATA CORE ou Ciclo. A importação acrescenta registros e bloqueia conflitos. Confira as propriedades antes de confirmar.</p>
+<input type=file accept=".json,application/json" id=file onchange="readFile(this)">
+<p><button onclick="download()">Baixar JSON da fazenda atual</button></p>
+<small>O arquivo contém dados da fazenda. Guarde a cópia em local seguro.</small></details>
+<details><summary>Supabase • cópias da fazenda</summary><p>Use sua conta do projeto IATF. Cada envio cria uma versão privada. A recuperação passa pela mesma conferência da importação.</p>
+<label>E-mail<input id=email type=email></label><label>Senha<input id=pass type=password></label>
+<button onclick="login()">Entrar</button> <button onclick="login(true)">Criar conta</button> <button onclick="logout()">Sair</button><p id=account></p>
+<button onclick="cloud(true)">Salvar cópia</button> <button onclick="cloud(false)">Ver versões</button><div id=versions></div></details>
+<small>Armazenamento local neste navegador. Faça uma cópia antes de trocar de aparelho ou limpar os dados. Sair da nuvem mantém os dados locais.</small>
+</main><dialog id=box></dialog>
+<script>
+'use strict'
+const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';'), norm=v=>String(v??'').trim().toUpperCase(),today=()=>new Date().toLocaleDateString('sv-SE'),br=d=>d?d.split('-').reverse().join('/'):'',days=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000)
+const key='reprogen.ciclo.v1',schema='REPROGEN_CICLO_1', kinds=['D0','IATF','Monta natural','DG','DG final','Parto','Desmama','Perda'],results=['Prenha','Vazia','Perda','Sem DG'],types=['Matriz','Novilha','Bezerro','Outro']
+const demo={name:'Demonstração',demo:true,animals:[{id:'001',sex:'F',type:'Matriz',lot:'Lote 1',events:[{kind:'Parto',date:'2026-03-10'}]},{id:'012',sex:'M',type:'Bezerro',mother:'001',birth:'2026-03-10',weight:32,events:[]},{id:'035',type:'Novilha',sex:'F',events:[{kind:'IATF',date:'2026-09-14'},{kind:'DG',date:'2026-10-16',result:'Prenha'}]},{id:'080',sex:'F',type:'Matriz',events:[{kind:'IATF',date:'2026-11-30'}]}]}
+let db=JSON.parse(localStorage.getItem(key)||'null')||[demo],idx=0,cur=()=>db[idx],animals=()=>cur().animals
+function check(ok,msg){if(!ok)throw Error(msg)}
+function date(v){
+ let d=String(v||'').trim().replace(/^(\d\d)[/-](\d\d)[/-](\d{4})$/,'$3-$2-$1')
+ check(/^\d{4}-\d\d-\d\d$/.test(d)&&isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d&&d<=today(),'Data inválida ou futura: '+v);return d
+}
+function validate(f){
+ check(typeof f.name==='string'&&norm(f.name)&&Array.isArray(f.animals),'Confira a fazenda.')
+ let ids=new Set(),map=new Map()
+ for(let a of f.animals){
+ check(typeof a.id==='string'&&norm(a.id)&&types.includes(a.type)&&['F','M'].includes(a.sex)&&Array.isArray(a.events),'Cadastro inválido: '+a.id)
+ check(!['Matriz','Novilha'].includes(a.type)||a.sex==='F','Matriz e novilha devem ser fêmeas.')
+ for(let id of new Set([norm(a.id),norm(a.rfid)].filter(Boolean))){check(!ids.has(id),'Brinco ou RFID repetido: '+id);ids.add(id)}
+ map.set(norm(a.id),a)
+ if(a.birth)date(a.birth)
+ if(a.weight)check(+a.weight>0&&isFinite(a.weight),'Peso inválido')
+ let seen=new Set()
+ for(let e of a.events){
+ let k=e.kind+(e.kind==='Desmama'?'':e.date)
+ check(kinds.includes(e.kind)&&!seen.has(k),'Manejo repetido ou desconhecido em '+a.id+' • '+e.kind);seen.add(k)
+ check(date(e.date)>=(a.birth||''),'Manejo anterior ao nascimento de '+a.id)
+ if(e.kind==='Desmama')check(a.birth&&e.date>a.birth&&+e.kg>0&&isFinite(e.kg),'Confira nascimento, data e peso da desmama.')
+ else check(a.sex==='F','Manejo exclusivo de fêmeas.')
+ if(e.kind.startsWith('DG'))check(results.includes(e.result),'Resultado de DG inválido em '+a.id)
+ }
+ }
+ for(let a of f.animals)if(a.mother){
+ let m=map.get(norm(a.mother));check(m&&m.type!=='Bezerro'&&m.sex==='F'&&m!==a&&a.birth&&(!m.birth||m.birth<a.birth),'Confira a mãe e o nascimento de '+a.id)
+ }
+}
+function save(next,i=idx){validate(next[i]);localStorage.setItem(key,JSON.stringify(next));db=next;idx=i;$('box').close();render()}
+function change(fn){let n=structuredClone(db);fn(n[idx]);save(n)}
+const ordered=a=>[...a.events].sort((x,y)=>x.date.localeCompare(y.date)||kinds.indexOf(x.kind)-kinds.indexOf(y.kind)),wean=a=>a.events.find(e=>e.kind==='Desmama')
+function situacao(a){
+ let e=ordered(a).filter(x=>x.kind!=='Desmama').at(-1)
+ if(!e)return wean(a)?'Desmamado':a.type==='Bezerro'?'Ao pé':'Sem manejo'
+ if(e.result==='Vazia'&&norm(e.dest)==='DESCARTE')return 'Descarte indicado'
+ return e.result||({'Parto':'Pós-parto','IATF':'Aguardando DG','Monta natural':'Monta natural','D0':'Em protocolo'})[e.kind]||e.kind
+}
+function opts(arr,val){return arr.map(x=>'<option '+(x===val?'selected':'')+'>'+esc(x)+'</option>').join('')}
+function render(){
+ $('farm').innerHTML=opts(db.map(f=>f.name),cur().name)
+ $('mode').textContent=cur().demo?'Dados fictícios para teste • Crie uma fazenda para iniciar':'Dados locais • '+cur().name
+ let states=[...new Set(animals().map(situacao))]
+ $('filter').innerHTML=opts(['Todos',...states],$('filter').value)
+ list()
+}
+$('farm').onchange=()=>{idx=$('farm').selectedIndex;$('query').value='';$('filter').value='Todos';render()}
+function list(){
+ let q=norm($('query').value),s=$('filter').value
+ $('stats').innerHTML=['Todos','Prenha','Aguardando DG','Ao pé'].map((x,i)=>'<button class="'+(s===x?'active':'')+'" onclick="selectState(this.dataset.s)" data-s="'+x+'"><strong>'+animals().filter(a=>!i||situacao(a)===x).length+'</strong>'+['Animais','Prenhas','Aguardando DG','Crias ao pé'][i]+'</button>').join('')
+ $('rows').innerHTML=animals().map((a,i)=>(s==='Todos'||situacao(a)===s)&&norm([a.id,a.rfid,a.mother,a.lot].join(' ')).includes(q)?'<button class=item onclick="card('+i+')"><div><strong>'+esc(a.id)+'</strong><small>'+esc([a.type,a.sex,a.lot,a.mother?'Mãe '+a.mother:''].filter(Boolean).join(' · '))+'</small></div><span>'+esc(situacao(a))+'</span></button>':'').join('')||'<p>Nenhum animal nesta seleção.</p>'
+}
+function selectState(s){if(![...$('filter').options].some(o=>o.value===s))$('filter').add(new Option(s));$('filter').value=s;$('query').value='';list()}
+function modal(title,body,fn,label='Salvar'){
+ let b=$('box');b.innerHTML='<form><div class=row><h2>'+esc(title)+'</h2><button type=button onclick="$(\'box\').close()">Fechar</button></div>'+body+'<p id=notice role=alert></p>'+(fn?'<button class=primary>'+label+'</button>':'')+'</form>'
+ b.firstChild.onsubmit=e=>{e.preventDefault();try{fn?.(Object.fromEntries(new FormData(e.target)))}catch(err){$('notice').textContent=err.message}}
+ b.showModal();b.scrollTop=0
+}
+function field(k,t,v='',type='text',req=false){return '<label>'+t+'<input name="'+k+'" type="'+type+'" value="'+esc(v)+'" '+(req?'required ':'')+(type==='date'?'max="'+today()+'"':type==='number'?'min="0.01" step="any"':'')+'></label>'}
+function sel(k,t,l,v){return '<label>'+t+'<select name="'+k+'">'+opts(l,v)+'</select></label>'}
+function newFarm(){modal('Nova fazenda',field('name','Nome da propriedade','','text',true),d=>{check(!db.some(f=>norm(f.name)===norm(d.name)),'Fazenda já cadastrada');$('query').value='';$('filter').value='Todos';save([...db,{name:d.name.trim(),animals:[]}],db.length)})}
+function animal(i){
+ let a=animals()[i]||{}
+ modal(a.id?'Editar ficha':'Cadastrar animal',field('id','Brinco',a.id,'text',true)+field('rfid','RFID',a.rfid)+sel('type','Categoria',types,a.type)+sel('sex','Sexo',['F','M'],a.sex)+field('lot','Lote',a.lot)+field('breed','Raça',a.breed)+field('birth','Nascimento',a.birth,'date')+field('weight','Peso ao nascer (kg)',a.weight,'number')+field('mother','Brinco da mãe cadastrada',a.mother)+field('father','Pai',a.father),d=>change(f=>{
+ d.id=norm(d.id);d.mother=norm(d.mother)
+ if(a.id){if(a.mother&&a.birth&&f.animals.some(m=>norm(m.id)===norm(a.mother)&&m.events.some(e=>e.kind==='Parto'&&e.date===a.birth)))check(a.birth===d.birth&&norm(a.mother)===d.mother,'Nascimento vinculado a um parto. Confira a ficha da mãe.');for(let c of f.animals)if(norm(c.mother)===norm(a.id))c.mother=d.id;Object.assign(f.animals[i],d)}
+ else f.animals.push({...d,events:[]})
+ }))
+}
+function card(i){
+ let a=animals()[i],w=wean(a),kids=animals().filter(c=>norm(c.mother)===norm(a.id))
+ modal('Brinco '+a.id,'<span>'+esc(situacao(a))+'</span><p>'+esc([a.type,a.sex,a.breed,a.lot,a.rfid&&'RFID '+a.rfid,a.mother&&'Mãe '+a.mother,a.father&&'Pai '+a.father,a.birth&&'Nascimento '+br(a.birth),a.weight&&a.weight+' kg'].filter(Boolean).join(' · '))+'</p>'+
+ (kids.length?'<p>Crias vinculadas • '+kids.map(c=>'<button type=button onclick="card('+animals().indexOf(c)+')">'+esc(c.id)+'</button>').join(' ')+'</p>':'')+
+ (w?'<p>Desmama aos '+days(a.birth,w.date)+' dias'+(a.weight?' · Ganho diário '+((w.kg-a.weight)/days(a.birth,w.date)).toFixed(3)+' kg':'')+'</p>':'')+
+ '<button type=button onclick="animal('+i+')">Editar ficha</button> <button type=button onclick="eventForm(\''+(a.type==='Bezerro'&&!w?'Desmama':'IATF')+'\','+i+')">Registrar manejo</button><h3>Histórico</h3>'+ordered(a).reverse().map(e=>'<hr><strong>'+br(e.date)+' · '+esc(e.kind)+'</strong><p>'+esc([e.result,e.dest,e.bull,e.operator,e.protocol,e.kg&&e.kg+' kg',e.outcome,e.note].filter(Boolean).join(' · '))+'</p>').join(''))
+}
+function eventForm(k,i){
+ let pool=animals().filter(a=>k==='Desmama'?a.birth&&!wean(a)&&a.type==='Bezerro':a.sex==='F'&&a.type!=='Bezerro')
+ let a=pool.includes(animals()[i])?animals()[i]:pool[0]
+ modal('Registrar manejo',sel('kind','Manejo',kinds,k)+(a?'<label>Brinco<input name=id list=ids required value="'+esc(pool.includes(animals()[i])||pool.length===1?a.id:'')+'"><datalist id=ids>'+opts(pool.map(x=>x.id))+'</datalist></label>'+field('date','Data',today(),'date',true)+
+ (k==='Parto'?sel('outcome','Resultado',['Nascido vivo','Natimorto'])+field('calf','Brinco da cria viva')+sel('sex','Sexo da cria',['F','M'])+field('kg','Peso ao nascer (kg)','','number')+field('bull','Pai'):k==='Desmama'?field('kg','Peso à desmama (kg)','','number',true):k.startsWith('DG')?sel('result','Diagnóstico',results,'Sem DG')+sel('dest','Destino',['','Reimplante','Boi','Descarte']):k==='D0'?field('protocol','Protocolo'):k==='Perda'?'':field('bull','Touro')+field('operator','Responsável'))+field('note','Observações'):'<p>Sem animais elegíveis. Para desmamar, cadastre a cria com data de nascimento. Para reprodução, selecione uma fêmea adulta ou novilha.</p>'),!a?null:d=>change(f=>{
+ let m=f.animals.find(x=>norm(x.id)===norm(d.id));check(m&&pool.some(x=>x.id===m.id),'Confira o brinco e a categoria.')
+ if(d.dest)check(['Vazia','Perda'].includes(d.result),'Confira o destino para esse DG.')
+ if(k==='Parto'){
+ m.type='Matriz'
+ if(d.outcome==='Nascido vivo'){
+ check(norm(d.calf),'Informe o brinco da cria.')
+ f.animals.push({id:norm(d.calf),mother:m.id,father:d.bull,birth:d.date,sex:d.sex,type:'Bezerro',weight:d.kg,lot:m.lot,events:[]})
+ }else check(!norm(d.calf),'Retire o brinco para natimorto.')
+ }
+ delete d.id;m.events.push(d)
+ }))
+ $('box').querySelector('select').onchange=e=>eventForm(e.target.value,i)
+}
+function pack(f){return {schema,farms:[f]}}
+function download(){
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(pack(cur()),null,2)],{type:'application/json'}));a.download='Ciclo_'+cur().name+'_'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+function convert(obj){
+ if(obj.schema===schema)return obj.farms
+ check(['REPROGEN_DATA_CORE','REPROGEN_CAMPO'].includes(obj._schema||obj.schema)&&obj.animals,'Formato não reconhecido.')
+ let groups=new Map()
+ for(let [key,r] of Object.entries(obj.animals)){
+ let name=String(r.context?.propriedade||r.propriedade||'').trim(),id=norm(r.id_visual||r.id||(Array.isArray(obj.animals)?'':key))
+ check(name&&id,'Falta propriedade ou brinco no registro '+key)
+ check(norm(name)!==norm(demo.name),'Use outro nome para a propriedade.');if(!groups.has(norm(name)))groups.set(norm(name),{name,animals:[]})
+ let {d0={},iatf={},dg={},mn={},parto={}}=Object.fromEntries(Object.entries(r).filter(([,v])=>v!=null))
+ let a={id,rfid:r.id_eletronico||'',sex:'F',type:norm(r.categoria||iatf.categoria||d0.categoria).includes('NOVILHA')?'Novilha':'Matriz',lot:r.lote||iatf.lote||d0.lote||mn.lote||'',breed:r.raca||iatf.raca||d0.raca||'',events:[],campo:r}
+ function add(kind,t,extra={}){if(t)a.events.push({kind,date:date(t),...extra})}
+ add('D0',d0.dataD0||d0.data,{protocol:r.protocolo||r.context?.protocolo})
+ add('IATF',iatf.dataIATF||iatf.data,{bull:iatf.touro,operator:iatf.inseminador})
+ add('Monta natural',mn.data_servico||mn.dataCobertura||mn.data,{bull:mn.touro})
+ let t=dg.dataDG||dg.data,final=[dg.dgFinal,dg.dg_final,dg.resultadoFinal,dg.resultado_final,dg.final,dg.DG_FINAL].find(x=>norm(x))
+ function diagnosis(k,v,dt){
+ if(v==null||String(v).trim()==='')return
+ let result=({'1':'Prenha','0':'Vazia',PRENHA:'Prenha',GESTANTE:'Prenha',POSITIVO:'Prenha',VAZIA:'Vazia',NEGATIVO:'Vazia',PERDA:'Perda',ABORTO:'Perda','PERDA GESTACIONAL':'Perda',SDG:'Sem DG','SEM DG':'Sem DG'})[norm(v)]
+ if(result==='Sem DG'&&!dt)return
+ check(result&&dt,'Confira DG e data de '+id);add(k,dt,{result,dest:dg.destino})
+ }
+ diagnosis('DG',dg.resultado??dg.dg??dg.DG??dg.resultadoDG,t)
+ diagnosis('DG final',final,dg.dataDGFinal||dg.dataFinal||t)
+ add('Parto',parto.data||d0.dataParto||d0.data_parto,{note:[parto.sexoBez||parto.sexo,parto.obs].filter(Boolean).join(' ')})
+ groups.get(norm(name)).animals.push(a)
+ }
+ return [...groups.values()]
+}
+function preview(obj){
+ let next=structuredClone(db),first=-1,count=0,dup=0,report=[]
+ const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v)
+ for(let f of convert(obj)){
+ validate(f)
+ check(norm(f.name)!==norm(demo.name)||f.demo,'Nome reservado para testes.')
+ let i=next.findIndex(x=>norm(x.name)===norm(f.name))
+ if(i<0)i=next.push({name:f.name,animals:[]})-1
+ if(first<0)first=i
+ let map=new Map(next[i].animals.map(a=>[norm(a.id),a]))
+ for(let a of f.animals){
+ let prev=map.get(norm(a.id))
+ if(prev){check(stable(prev)===stable(a),'Conflito em '+f.name+', brinco '+a.id+'. Nenhum dado alterado.');dup++}
+ else{next[i].animals.push(a);count++}
+ }
+ validate(next[i]);report.push(esc(f.name)+' • '+f.animals.length+' animais')
+ }
+ check(first>=0,'Arquivo vazio')
+ modal('Conferir importação',report.join('<br>')+'<p>'+count+' novos · '+dup+' idênticos ignorados</p>'+(obj.schema!==schema?'<p>Os animais do Campo entram como fêmeas. Confira a categoria. Partos sem brinco de cria ficam apenas no histórico da mãe. A auditoria geral do Campo permanece no arquivo original.</p>':''),count?()=>{ $('query').value='';$('filter').value='Todos';save(next,first)}:null,'Confirmar importação')
+}
+async function readFile(el){try{if(el.files.length)preview(JSON.parse(await el.files[0].text()))}catch(e){alert(e.message)}finally{el.value=''}}
+const url='https://wvllsdbpujfzpnwincot.supabase.co',apikey='sb_publishable_uvVY-OzCaA-egEqYtObBqA_X8AarmrX'
+let token=''
+async function api(path,body){
+ let r=await fetch(url+path,{method:body?'POST':'GET',headers:{apikey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined})
+ if(!r.ok)throw Error('Supabase '+r.status+' • confira o acesso e a conexão.')
+ let t=await r.text();return t?JSON.parse(t):null
+}
+async function login(create=false){
+ try{logout();let user=await api(create?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{email:$('email').value,password:$('pass').value});if(!user.access_token){$('account').textContent='Confira seu e-mail para confirmar o cadastro e depois entre.';return}token=user.access_token;$('account').textContent=user.user.email}
+ catch(e){alert(e.message)}finally{$('pass').value=''}
+}
+function logout(){token='';$('account').textContent='Sessão local encerrada';$('versions').replaceChildren()}
+async function cloud(send){
+ try{
+ check(token,'Entre na sua conta.')
+ const path='/rest/v1/ciclo_versoes'
+ if(send){check(!cur().demo,'Selecione uma fazenda real.');validate(cur());await api(path,{fazenda:cur().name,dados:pack(cur())});alert('Cópia salva.');return}
+ let versions=await api(path+'?select=id,fazenda,criado_em&order=criado_em.desc&limit=50')
+ $('versions').textContent=versions.length?'':'Nenhuma versão.'
+ for(let v of versions){
+ let b=document.createElement('button');b.textContent=v.fazenda+' • '+new Date(v.criado_em).toLocaleString('pt-BR')
+ b.onclick=async()=>{try{preview((await api(path+'?select=dados&id=eq.'+encodeURIComponent(v.id)))[0].dados)}catch(e){alert(e.message)}}
+ $('versions').append(b)
+ }
+ }catch(e){alert(e.message)}
+}
+render()
+</script></html>
