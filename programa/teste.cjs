@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('fs'),vm=require('node:vm')
-const code=fs.readFileSync(__dirname+'/dist/app.js','utf8')
+const code=fs.readFileSync(__dirname+'/dist/lote.js','utf8')+'\n'+fs.readFileSync(__dirname+'/dist/app.js','utf8')
 let net=[],offline=false
 async function request(url,{body}){
  if(offline)throw Error('offline')
@@ -51,3 +51,20 @@ async function test(){
  console.log('OK • Campo, Central, importações, conflito, retorno de rede e fila')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})
+const x=device()
+x("let grid=[['Nº da matriz','ID ELETRÔNICO','LOTE','RAÇA','DATA DO PARTO','DATA D0','ECC','PROTOCOLO','ORDEM IATF'],['0007','0098','L1','Nelore','01/03/2026','01/05/2026','3','5P','2'],['0008','','L2','','','','','','']];let packTest=prepareBatch(sheetRows(grid),{},cur())")
+assert.equal(x('packTest.problems.length'),0)
+assert.equal(x('packTest.next.animals.at(-1).events.length'),0)
+assert.equal(x('serviceInfo(packTest.next.animals.at(-2),"2026-05-10").protocol'),'5P')
+assert.equal(x('serviceInfo(packTest.next.animals.at(-2),"2026-04-10").protocol'),undefined)
+assert.equal(x('prepareBatch(sheetRows(grid),{},packTest.next).changes[0].action'),'Igual')
+assert(x("prepareBatch([{id:'4',rfid:'0098'}],{},packTest.next).problems.length"))
+assert(x("prepareBatch([{id:'4',farm:'Outra'}],{},packTest.next).problems.length"))
+assert(x("prepareBatch([{id:'4'},{id:'4'}],{},packTest.next).problems.length"))
+x("save([packTest.next]);eventForm('IATF');submit({kind:'IATF',id:'0098',date:'2026-05-10',bull:'T1',operator:'A'})")
+assert.equal(x("animals().at(-2).events.at(-1).context.ecc"),'3')
+x("$('sire').value='T1'")
+assert.equal(x("filtered(animals()).length"),1)
+x("$('fromIA').value='2026-05-11'")
+assert.equal(x("filtered(animals()).length"),0)
+console.log('OK • Cadastro em lote, RFID, D0, IATF e indicadores')
