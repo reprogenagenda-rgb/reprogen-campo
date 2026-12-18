@@ -1,3 +1,11 @@
+# REPROGEN 3.0 em teste
+
+Sirva dist por HTTPS ou localhost. Abra gestao/index.html para configurar uma rotina por fazenda, lote e responsável. Abra curral/index.html para lançar em sequência. Cada aplicativo tem manifesto e cache próprios. A versão anterior permanece na raiz.
+
+Em Demonstração use o mesmo navegador. Crie uma Pesagem na Gestão, abra o Curral, inicie a rotina, digite 001 e registre o peso. Pause, recarregue e confira o andamento na Gestão. Para dois dispositivos use a mesma conta Supabase confirmada e uma fazenda de teste cadastrada. Confira a sincronização antes e depois do manejo. Evite alterações simultâneas na mesma fazenda. A demonstração é local.
+
+O motor.js deriva do app.js da versão 2.2. Faça os testes com node teste.cjs, node teste-integracao.cjs e node teste-rotinas.cjs. A simulação usa rede fictícia. Falta homologar em aparelhos físicos. Leitores em modo teclado podem preencher a identificação. O peso é digitado.
+
 # REPROGEN 2.2 • Campo e Central
 
 O Campo usa a base do reprogen-campo PWA V1.0.2. A Central usa a interface do Reprogen-app — Controle Reprodutivo Profissional. Esta versão integrada fica separada dos dois originais.
