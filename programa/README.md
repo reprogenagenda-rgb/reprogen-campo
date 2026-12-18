@@ -1,6 +1,19 @@
-# REPROGEN Campo e Central • 2.1
+# REPROGEN 2.2 • Campo e Central
 
-Abra o Campo em HTTPS no Chrome para Android, toque em Instalar e abra o ícone ainda com sinal. Aguarde a indicação de offline pronto. Use a demonstração, que fica fora da sincronização. Na Central, clique em Campo para abrir a tela de lançamento. O endereço central.html abre os indicadores.
+O Campo usa a base do reprogen-campo PWA V1.0.2. A Central usa a interface do Reprogen-app — Controle Reprodutivo Profissional. Esta versão integrada fica separada dos dois originais.
+
+## Rotina no curral
+
+1. No primeiro acesso, entre em Rebanho e crie ou selecione uma fazenda. Use Cadastro em lote para o Excel ou o JSON do aplicativo antigo. Volte em Abrir Campo. O Campo local também permite trabalhar sem propriedade pré-cadastrada. Preencha a propriedade em cada serviço.
+2. O seletor superior separa a base local de cada fazenda. Ao abrir o Campo, matrizes e novilhas ainda ausentes são carregadas do Rebanho. Registros já existentes no Campo não são sobrescritos. Confira os vínculos antes de mudar de aparelho. O armazenamento do GitHub Pages é separado deste site.
+3. Lance D0, IATF, DG ou MN no fluxo clássico. Use Conferir e Incluir no Rebanho antes de passar ao ciclo seguinte. A inclusão considera os manejos atuais com data. Registros antigos da auditoria, alterações ou exclusões não são replicados automaticamente. Guarde o backup original.
+4. Registre o parto com a cria e a desmama em Rebanho. O parto simples do Campo registra o evento da mãe. Na seção Conta, sincronize a base privada Supabase após a conferência. A antiga conexão manual da tela Campo foi desativada nesta cópia. Mantenha a tela Rebanho aberta até terminar o envio.
+5. No computador, entre na mesma conta em Sincronizar. Abra a Central ou clique em Atualizar do Rebanho para consultar os serviços. As análises de IA e MN usam dados recebidos e importações próprias da Central. Evite importar o mesmo conjunto pelas duas vias. Os lançamentos manuais e planilhas próprios da Central ficam separados do Rebanho. Use Indicadores para os filtros e as fichas da versão 2.1.
+6. O aplicativo mantém arquivos locais e pode atingir o limite do navegador. Faça backups periódicos. O gráfico alternativo em barras é usado se Chart.js estiver indisponível. Execute node teste.cjs e node teste-integracao.cjs para testar.
+
+## Referência do módulo Rebanho • 2.1
+
+Abra o Campo em HTTPS no Chrome para Android, toque em Instalar e abra o ícone ainda com sinal. Aguarde a indicação de offline pronto. Use a demonstração, que fica fora da sincronização. O endereço indicadores.html abre o painel complementar.
 
 ## Operação
 
