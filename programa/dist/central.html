@@ -1,24 +1,3459 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#083b32">
-<title>REPROGEN • Central</title><link rel="icon" href="icon192.png"><link rel="stylesheet" href="app.css"></head>
-<body class="desktop"><header><div><nav><b>REPROGEN</b><a href="./" class="campo">Campo</a><a href="central.html" class="central">Central</a><button id="connection" onclick="openSync()">Conta</button></nav>
-<div class="row"><h1 id="title">Central reprodutiva</h1><button hidden id="install" onclick="installApp()">Instalar</button></div>
-<div class=row><select aria-label="Fazenda" id=farm></select><button onclick="newFarm()">+ Fazenda</button></div>
-</div></header>
-<main><div id=mode></div><div id=sync role=status></div>
-<div class="row bulk"><button class=primary onclick="lotForm()">+ Cadastro em lote</button><a href="modelo.xlsx" download>Modelo Excel ↓</a></div><div id=actions><button class=primary onclick="animal()">+ Animal</button><button onclick="eventForm('IATF')">Reprodução</button><button onclick="eventForm('Parto')">Parto</button><button onclick="eventForm('Desmama')">Desmama</button></div>
-<details id=analytics open><summary>Indicadores e filtros</summary><div class=grid2><select aria-label="Lote" id=lot onchange="list()"></select><select id=sire aria-label="Touro" onchange="list()"></select><select id=staff aria-label="Técnico" onchange="list()"></select><button onclick="clearPanel()">Limpar filtros</button><label>IA a partir de<input type=date id=fromIA onchange="list()"></label><label>IA até<input type=date id=toIA onchange="list()"></label></div><div id=metrics></div><small>Período, touro e técnico selecionam as matrizes com IA correspondente. As situações são atuais. Toque na barra para abrir a lista.</small></details><div class=tiles id=stats></div>
-<section id=panel></section>
-<article id=base><div class=row><input type=search placeholder="Brinco, RFID, mãe ou lote" aria-label="Buscar animal" id=query oninput="list()"><select aria-label="Situação" id=filter onchange="list()"></select></div><div id=count></div><div id=rows></div></article>
-<details><summary>Importar e exportar dados</summary>
-<p>Use JSON do Campo, DATA CORE, Ciclo ou backup Central V1.3 com eventos. Para CSV, use o modelo abaixo, em UTF-8, separado por ponto e vírgula. Revise os registros antes de confirmar.</p>
-<input type=file id=file accept=".json,.csv" onchange="readFile(this)">
-<p><button onclick="download()">Backup JSON</button> <button onclick="csv()">Relatório CSV</button> <button onclick="template()">Modelo CSV</button></p>
-<small>Reimportações idênticas são ignoradas. Divergências bloqueiam o arquivo. Guarde o original.</small></details>
-<details id=access><summary>Conta e sincronização</summary>
-<p>Use a mesma conta Supabase no celular e no computador. Entre antes de sair para o campo. Quando a rede voltar, abra o aplicativo e entre novamente se necessário.</p>
-<label>E-mail<input id=email type=email autocomplete=username></label><label>Senha<input id=pass type=password autocomplete=current-password></label>
-<button onclick="login()">Entrar</button> <button onclick="login(true)">Criar conta</button> <button onclick="logout()">Sair</button><p id=account></p>
-<button class=primary onclick="syncNow()">Sincronizar agora</button> <button onclick="versions()">Versões</button><div id=versions></div>
-<p>Ao sair, o rebanho permanece neste navegador para trabalhar sem sinal. Use um aparelho de confiança. A primeira conta vinculada fica associada à base local.</p></details>
-<footer>REPROGEN · Ciclo 2.1　|　Faça um backup antes de limpar o navegador.</footer></main><dialog id=box></dialog>
-<script src="lote.js"></script><script src="app.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reprogen — Controle Reprodutivo Profissional</title>
+<script src="xlsx.js"></script>
+<script src="central-ciclo.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap');
+
+:root{
+  --bg:#0d1117;
+  --surface:#161b22;
+  --surface2:#1c2330;
+  --border:#30363d;
+  --text:#e6edf3;
+  --muted:#8b949e;
+  --green:#39d353;
+  --blue:#58a6ff;
+  --orange:#f0883e;
+  --purple:#bc8cff;
+  --red:#ff7b72;
+  --yellow:#d29922;
+  --radius:12px;
+}
+
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;font-size:15px;min-height:100%;}
+button,input,select,textarea{font-family:'Syne',sans-serif;}
+button,input,select{-webkit-tap-highlight-color:transparent;touch-action:manipulation;}
+
+/* ── LOADING OVERLAY ── */
+#loadingOverlay{
+  display:none;
+  position:fixed;
+  top:0;left:0;right:0;bottom:0;
+  width:100%;height:100%;
+  z-index:9999;
+  background:rgba(13,17,23,.82);
+  align-items:center;justify-content:center;flex-direction:column;gap:14px;
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
+#loadingOverlay.active{display:-webkit-flex;display:flex;}
+.spinner{
+  width:40px;height:40px;border:3px solid var(--border);
+  border-top-color:var(--green);border-radius:50%;
+  animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg);}}
+.loading-msg{font-size:13px;color:var(--muted);font-family:'DM Mono',monospace;}
+
+/* ── TOASTS ── */
+#toastContainer{
+  position:fixed;bottom:20px;right:16px;z-index:9998;
+  display:flex;flex-direction:column;gap:8px;align-items:flex-end;
+  pointer-events:none;
+}
+.toast{
+  display:flex;align-items:center;gap:8px;
+  padding:11px 14px;border-radius:10px;
+  font-size:12px;font-family:'DM Mono',monospace;
+  border:1px solid;max-width:340px;line-height:1.4;
+  pointer-events:all;
+  animation:toastIn .25s ease;
+}
+.toast.out{animation:toastOut .2s ease forwards;}
+@keyframes toastIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+@keyframes toastOut{to{opacity:0;transform:translateY(8px);}}
+.toast.success{background:rgba(57,211,83,.12);border-color:rgba(57,211,83,.35);color:var(--green);}
+.toast.error{background:rgba(255,123,114,.12);border-color:rgba(255,123,114,.35);color:var(--red);}
+.toast.warn{background:rgba(240,136,62,.12);border-color:rgba(240,136,62,.35);color:var(--orange);}
+.toast.info{background:rgba(88,166,255,.12);border-color:rgba(88,166,255,.35);color:var(--blue);}
+.toast-close{background:none;border:none;color:inherit;cursor:pointer;font-size:14px;padding:0 2px;line-height:1;}
+
+/* ── CONFIRM DIALOG ── */
+#confirmOverlay{
+  display:none;
+  position:fixed;
+  top:0;left:0;right:0;bottom:0;
+  width:100%;height:100%;
+  z-index:9990;
+  background:rgba(13,17,23,.75);align-items:center;justify-content:center;
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
+#confirmOverlay.active{display:-webkit-flex;display:flex;}
+#confirmBox{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  padding:24px;max-width:380px;width:90%;
+}
+#confirmMsg{font-size:14px;margin-bottom:18px;line-height:1.55;}
+.confirm-actions{display:flex;gap:10px;justify-content:flex-end;}
+
+/* ── SESSION WARN ── */
+#sessionWarn{
+  display:none;
+  background:rgba(240,136,62,.12);border:1px solid rgba(240,136,62,.35);
+  color:var(--orange);font-size:11px;font-family:'DM Mono',monospace;
+  padding:8px 12px;text-align:center;
+}
+#sessionWarn.active{display:block;}
+
+/* ── EMPTY STATE ── */
+.empty-state{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:14px;padding:48px 24px;text-align:center;
+}
+.empty-icon{font-size:48px;opacity:.35;}
+.empty-title{font-size:20px;font-weight:800;letter-spacing:-.5px;}
+.empty-sub{font-size:13px;color:var(--muted);line-height:1.6;max-width:380px;}
+.empty-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px;}
+
+header{
+  position:sticky;top:0;z-index:50;
+  background:rgba(22,27,34,.96);
+  border-bottom:1px solid var(--border);
+  padding:12px 14px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;}
+.brand-mark{
+  width:38px;height:38px;border-radius:10px;background:var(--green);color:#0d1117;
+  font-weight:800;display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;
+}
+.brand-title{font-size:18px;font-weight:800;letter-spacing:-.5px;}
+.brand-sub{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;}
+.top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.badge{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:5px 10px;border-radius:999px;border:1px solid var(--border);
+  background:var(--surface2);font-size:11px;font-family:'DM Mono',monospace;color:var(--muted);
+}
+.badge.green{color:var(--green);border-color:rgba(57,211,83,.35);}
+.badge.blue{color:var(--blue);border-color:rgba(88,166,255,.35);}
+.badge.orange{color:var(--orange);border-color:rgba(240,136,62,.35);}
+
+.page{max-width:1500px;margin:0 auto;padding:14px;}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:14px;}
+.card-title{font-size:16px;font-weight:700;margin-bottom:4px;}
+.card-sub{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-bottom:12px;}
+.section-title{font-size:16px;font-weight:700;margin-bottom:4px;}
+.section-sub{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-bottom:12px;}
+
+.hero{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;}
+.hero-title{font-size:28px;font-weight:800;letter-spacing:-1px;margin-bottom:8px;}
+.hero-sub{color:var(--muted);line-height:1.55;margin-bottom:14px;}
+.actions{display:flex;gap:8px;flex-wrap:wrap;}
+
+.btn{border:none;border-radius:10px;padding:10px 16px;cursor:pointer;font-size:13px;font-weight:700;min-height:42px;}
+.btn:hover{opacity:.88;}
+.btn:active{opacity:.75;transform:scale(.98);}
+.btn-primary{background:var(--green);color:#0d1117;}
+.btn-outline{background:transparent;color:var(--blue);border:1px solid var(--blue);}
+.btn-danger{background:transparent;color:var(--red);border:1px solid var(--red);}
+.btn-orange{background:transparent;color:var(--orange);border:1px solid var(--orange);}
+
+.quick-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
+.quick-item{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px;}
+.quick-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-family:'DM Mono',monospace;margin-bottom:4px;}
+.quick-value{font-size:24px;font-weight:800;letter-spacing:-1px;}
+
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+.field{display:flex;flex-direction:column;gap:4px;min-width:150px;flex:1 1 150px;}
+.field label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-family:'DM Mono',monospace;}
+input[type="text"],input[type="number"],input[type="date"],select{
+  width:100%;background:var(--surface2);border:1px solid var(--border);color:var(--text);
+  border-radius:10px;padding:10px 12px;outline:none;font-size:13px;min-height:44px;
+}
+input[type="text"]:focus,input[type="number"]:focus,input[type="date"]:focus,select:focus{border-color:var(--blue);}
+input.invalid{border-color:var(--red) !important;}
+
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:6px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:14px;}
+.tab-btn{flex:0 0 auto;background:transparent;color:var(--muted);border:none;padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:700;min-height:42px;}
+.tab-btn.active{background:var(--surface2);color:var(--text);border:1px solid var(--border);}
+.panel{display:none;}
+.panel.active{display:block;}
+
+.kpi-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;position:relative;overflow:hidden;}
+.kpi:before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+.kpi.green:before{background:var(--green);}
+.kpi.blue:before{background:var(--blue);}
+.kpi.orange:before{background:var(--orange);}
+.kpi.purple:before{background:var(--purple);}
+.kpi .label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;font-family:'DM Mono',monospace;margin-bottom:6px;}
+.kpi .value{font-size:30px;font-weight:800;letter-spacing:-1.5px;line-height:1;}
+.kpi .sub{font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:5px;}
+
+.grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+.chart-wrap{position:relative;height:280px;}
+.chart-wrap.tall{height:340px;}
+
+table{width:100%;border-collapse:collapse;min-width:760px;}
+th{text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.6px;font-family:'DM Mono',monospace;}
+td{padding:10px 12px;border-bottom:1px solid rgba(48,54,61,.55);font-size:11px;font-family:'DM Mono',monospace;white-space:nowrap;}
+.table-wrap{overflow-x:auto;}
+
+.pill{display:inline-block;padding:4px 8px;border-radius:999px;font-size:10px;font-weight:700;}
+.pill-green{background:rgba(57,211,83,.16);color:var(--green);}
+.pill-blue{background:rgba(88,166,255,.16);color:var(--blue);}
+.pill-orange{background:rgba(240,136,62,.16);color:var(--orange);}
+.pill-red{background:rgba(255,123,114,.16);color:var(--red);}
+.pill-purple{background:rgba(188,140,255,.16);color:var(--purple);}
+
+.list-stack{display:flex;flex-direction:column;gap:10px;}
+.list-item{display:flex;justify-content:space-between;gap:12px;align-items:center;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px;}
+.list-item strong{font-size:14px;}
+.list-item span{font-size:12px;color:var(--muted);font-family:'DM Mono',monospace;}
+
+.note{background:rgba(88,166,255,.08);border:1px solid rgba(88,166,255,.2);color:var(--blue);padding:10px 12px;border-radius:10px;font-size:12px;font-family:'DM Mono',monospace;}
+.footer{text-align:center;color:var(--muted);font-size:11px;font-family:'DM Mono',monospace;padding:10px 0 24px;}
+.hidden{display:none;}
+
+/* import result badge inside card */
+.import-log{display:flex;flex-direction:column;gap:6px;margin-top:12px;}
+.import-entry{font-size:11px;font-family:'DM Mono',monospace;padding:8px 10px;border-radius:8px;border:1px solid;}
+.import-entry.ok{background:rgba(57,211,83,.08);border-color:rgba(57,211,83,.25);color:var(--green);}
+.import-entry.warn{background:rgba(240,136,62,.08);border-color:rgba(240,136,62,.25);color:var(--orange);}
+.import-entry.err{background:rgba(255,123,114,.08);border-color:rgba(255,123,114,.25);color:var(--red);}
+
+@media(max-width:1150px){.hero,.grid-2,.grid-3{grid-template-columns:1fr;}.kpi-grid{grid-template-columns:repeat(3,1fr);}}
+@media(max-width:700px){.page{padding:10px;}.hero-title{font-size:24px;}.kpi-grid{grid-template-columns:repeat(2,1fr);}}
+@media(max-width:520px){.quick-grid{grid-template-columns:1fr;}.kpi-grid{grid-template-columns:1fr 1fr;}}
+
+/* ═══════════════════════════════════════
+   MODO CAMPO — full-screen overlay
+   Inspirado no MB IATF: uma mão, um animal
+   ═══════════════════════════════════════ */
+#campoOverlay{
+  display:none;
+  position:fixed;
+  top:0;left:0;right:0;bottom:0;
+  width:100%;height:100%;
+  min-height:-webkit-fill-available;
+  z-index:8000;
+  background:var(--bg);
+  flex-direction:column;
+  overflow:hidden;
+  -webkit-overflow-scrolling:touch;
+  user-select:none;
+  -webkit-user-select:none;
+}
+#campoOverlay.active{display:-webkit-flex;display:flex;}
+
+/* Cabeçote */
+.campo-header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 16px;
+  background:var(--surface);
+  border-bottom:2px solid var(--border);
+  flex-shrink:0;
+}
+.campo-lote-info{min-width:0;}
+.campo-lote-name{
+  font-size:18px;font-weight:800;letter-spacing:-.5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.campo-lote-sub{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:2px;}
+.campo-exit-btn{
+  flex-shrink:0;background:transparent;border:1px solid var(--border);
+  color:var(--muted);border-radius:10px;padding:8px 14px;
+  font-size:13px;font-weight:700;cursor:pointer;min-height:44px;
+}
+.campo-exit-btn:active{background:var(--surface2);}
+
+/* Contador */
+.campo-counter-bar{
+  display:flex;justify-content:space-around;align-items:center;
+  padding:10px 16px;background:var(--surface2);
+  border-bottom:1px solid var(--border);
+  flex-shrink:0;
+}
+.campo-stat{text-align:center;}
+.campo-stat-val{font-size:22px;font-weight:800;letter-spacing:-1px;}
+.campo-stat-val.green{color:var(--green);}
+.campo-stat-val.red{color:var(--red);}
+.campo-stat-val.orange{color:var(--orange);}
+.campo-stat-val.blue{color:var(--blue);}
+.campo-stat-label{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-family:'DM Mono',monospace;margin-top:2px;}
+
+/* Barra de progresso */
+.campo-progress-wrap{height:4px;background:var(--border);flex-shrink:0;overflow:hidden;}
+.campo-progress-bar{height:100%;background:var(--green);transition:width .3s ease;width:0%;}
+
+/* Área central — matrix input */
+.campo-center{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:12px;padding:16px;
+}
+.campo-matrix-label{
+  font-size:11px;color:var(--muted);text-transform:uppercase;
+  letter-spacing:.8px;font-family:'DM Mono',monospace;
+}
+.campo-matrix-input{
+  width:100%;max-width:340px;
+  background:var(--surface2);border:2px solid var(--border);
+  color:var(--text);border-radius:16px;
+  padding:18px 20px;font-size:42px;font-weight:800;
+  letter-spacing:2px;text-align:center;outline:none;
+  font-family:'Syne',sans-serif;
+  -webkit-appearance:none;
+  min-height:88px;
+  transition:border-color .15s;
+}
+.campo-matrix-input:focus{border-color:var(--blue);}
+.campo-matrix-input.flash-green{border-color:var(--green)!important;animation:fieldFlash .25s ease;}
+.campo-matrix-input.flash-red{border-color:var(--red)!important;animation:fieldFlash .25s ease;}
+.campo-matrix-input.flash-orange{border-color:var(--orange)!important;animation:fieldFlash .25s ease;}
+@keyframes fieldFlash{0%{transform:scale(1.03);}100%{transform:scale(1);}}
+@keyframes campoShake{0%{transform:translateX(0);}15%{transform:translateX(-8px);}30%{transform:translateX(8px);}45%{transform:translateX(-6px);}60%{transform:translateX(6px);}75%{transform:translateX(-3px);}100%{transform:translateX(0);}}
+
+/* ECC rápido (opcional) */
+.campo-ecc-row{
+  display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;
+  max-width:340px;width:100%;
+}
+.campo-ecc-label{font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;margin-right:4px;}
+.campo-ecc-btn{
+  background:var(--surface2);border:1px solid var(--border);color:var(--muted);
+  border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;
+  cursor:pointer;min-height:40px;min-width:52px;text-align:center;
+  transition:all .12s;
+}
+.campo-ecc-btn.selected{background:var(--blue);border-color:var(--blue);color:#0d1117;}
+.campo-ecc-toggle{
+  font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;
+  background:none;border:none;cursor:pointer;padding:4px;text-decoration:underline;
+}
+
+/* Último lançado */
+.campo-last{
+  font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;
+  display:flex;align-items:center;gap:8px;max-width:340px;width:100%;
+  min-height:22px;
+}
+
+/* Botões DG */
+.campo-dg-area{
+  display:flex;gap:10px;padding:12px 14px 20px;
+  flex-shrink:0;
+}
+.campo-dg-btn{
+  flex:1;border:none;border-radius:16px;cursor:pointer;
+  font-size:16px;font-weight:800;letter-spacing:.3px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;min-height:96px;
+  transition:transform .1s, opacity .1s;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+.campo-dg-btn:active{transform:scale(.96);opacity:.88;}
+.campo-dg-btn .dg-icon{font-size:26px;line-height:1;}
+.campo-btn-gest{background:var(--green);color:#0d1117;}
+.campo-btn-vazia{background:var(--red);color:#fff;}
+.campo-btn-sdg{background:var(--surface2);color:var(--orange);border:2px solid var(--orange);}
+
+/* Rodapé do campo */
+.campo-footer{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:10px 16px 14px;border-top:1px solid var(--border);
+  flex-shrink:0;background:var(--surface);
+}
+.campo-undo-btn{
+  background:none;border:1px solid var(--border);color:var(--muted);
+  border-radius:10px;padding:8px 14px;font-size:12px;font-weight:700;
+  cursor:pointer;min-height:42px;
+}
+.campo-undo-btn:active{background:var(--surface2);}
+.campo-finish-btn{
+  background:var(--blue);color:#0d1117;border:none;
+  border-radius:10px;padding:8px 18px;font-size:13px;font-weight:800;
+  cursor:pointer;min-height:42px;
+}
+.campo-finish-btn:active{opacity:.85;}
+
+/* Tela de setup do campo */
+.campo-setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+@media(max-width:520px){.campo-setup-grid{grid-template-columns:1fr;}}
+.campo-setup-btn{
+  width:100%;margin-top:16px;background:var(--green);color:#0d1117;
+  border:none;border-radius:12px;padding:16px;
+  font-size:17px;font-weight:800;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+}
+.campo-setup-btn:active{opacity:.88;}
+
+/* Tela de sumário pós-campo */
+#campoSummaryOverlay{
+  display:none;
+  position:fixed;
+  top:0;left:0;right:0;bottom:0;
+  width:100%;height:100%;
+  z-index:8001;
+  background:rgba(13,17,23,.93);
+  align-items:center;justify-content:center;
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+}
+#campoSummaryOverlay.active{display:-webkit-flex;display:flex;}
+.campo-summary-box{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:28px;
+  max-width:420px;width:90%;
+}
+.campo-summary-title{font-size:20px;font-weight:800;margin-bottom:6px;}
+.campo-summary-sub{font-size:12px;color:var(--muted);font-family:'DM Mono',monospace;margin-bottom:18px;}
+.campo-summary-kpis{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px;
+}
+.campo-summary-kpi{background:var(--surface2);border-radius:10px;padding:12px;text-align:center;}
+.campo-summary-kpi .val{font-size:24px;font-weight:800;}
+.campo-summary-kpi .lbl{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-family:'DM Mono',monospace;margin-top:3px;}
+.campo-summary-actions{display:flex;gap:10px;flex-wrap:wrap;}
+
+/* Rascunho indicator */
+.campo-draft-badge{
+  display:none;background:rgba(240,136,62,.12);border:1px solid rgba(240,136,62,.35);
+  color:var(--orange);font-size:11px;font-family:'DM Mono',monospace;
+  padding:6px 10px;border-radius:8px;cursor:pointer;
+}
+.campo-draft-badge.visible{display:inline-flex;align-items:center;gap:6px;}
+
+/* ═══════════════════════════════
+   JSON SNAPSHOT
+   ═══════════════════════════════ */
+.btn-json{
+  background:transparent;border:1px solid var(--yellow);
+  color:var(--yellow);border-radius:10px;padding:5px 10px;
+  font-size:11px;font-weight:700;cursor:pointer;min-height:36px;
+  font-family:'Syne',sans-serif;
+  -webkit-tap-highlight-color:transparent;
+}
+.btn-json:hover{opacity:.85;}
+.btn-json:active{opacity:.7;}
+
+/* ═══════════════════════════════
+   ANIMAL SEARCH FAB
+   ═══════════════════════════════ */
+#animalSearchFab{
+  position:fixed;
+  bottom:80px;right:16px;
+  z-index:7000;
+  width:52px;height:52px;
+  background:var(--purple);color:#0d1117;
+  border:none;border-radius:50%;
+  font-size:22px;cursor:pointer;
+  box-shadow:0 4px 20px rgba(188,140,255,.4);
+  display:-webkit-flex;display:flex;
+  align-items:center;justify-content:center;
+  -webkit-tap-highlight-color:transparent;
+  transition:transform .15s,opacity .15s;
+}
+#animalSearchFab:active{transform:scale(.9);}
+#animalSearchFab.hidden{display:none;}
+
+/* ═══════════════════════════════
+   ANIMAL HISTORY OVERLAY
+   ═══════════════════════════════ */
+#animalHistoryOverlay{
+  display:none;
+  position:fixed;
+  top:0;left:0;right:0;bottom:0;
+  width:100%;height:100%;
+  z-index:9500;
+  background:rgba(13,17,23,.88);
+  align-items:flex-end;justify-content:center;
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+}
+#animalHistoryOverlay.active{display:-webkit-flex;display:flex;}
+.ah-box{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:20px 20px 0 0;
+  width:100%;max-width:560px;
+  max-height:85vh;
+  display:-webkit-flex;display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  animation:slideUp .25s ease;
+}
+@keyframes slideUp{from{transform:translateY(60px);opacity:0;}to{transform:translateY(0);opacity:1;}}
+.ah-header{
+  display:flex;align-items:center;gap:10px;
+  padding:16px 16px 12px;
+  border-bottom:1px solid var(--border);
+  flex-shrink:0;
+}
+.ah-search-input{
+  flex:1;background:var(--surface2);border:1.5px solid var(--border);
+  color:var(--text);border-radius:10px;padding:10px 14px;
+  font-size:20px;font-weight:800;letter-spacing:2px;
+  font-family:'Syne',sans-serif;outline:none;
+  -webkit-appearance:none;min-height:48px;
+}
+.ah-search-input:focus{border-color:var(--purple);}
+.ah-close{
+  background:none;border:1px solid var(--border);color:var(--muted);
+  border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;
+  cursor:pointer;min-height:44px;min-width:44px;
+  font-family:'Syne',sans-serif;
+  -webkit-tap-highlight-color:transparent;
+}
+.ah-body{
+  flex:1;overflow-y:auto;padding:14px 16px;
+  -webkit-overflow-scrolling:touch;
+}
+.ah-suggest-wrap{
+  display:none;
+  padding:10px 16px 4px;
+  border-bottom:1px solid rgba(48,54,61,.45);
+  background:rgba(28,35,48,.45);
+}
+.ah-suggest-title{
+  font-size:10px;color:var(--muted);text-transform:uppercase;
+  letter-spacing:.7px;font-family:'DM Mono',monospace;margin-bottom:8px;
+}
+.ah-suggest-list{display:flex;gap:8px;flex-wrap:wrap;}
+.ah-suggest-chip{
+  background:var(--surface2);border:1px solid var(--border);color:var(--text);
+  border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700;
+  cursor:pointer;min-height:34px;font-family:'Syne',sans-serif;
+  -webkit-tap-highlight-color:transparent;
+}
+.ah-suggest-chip.active{border-color:rgba(188,140,255,.45);color:var(--purple);}
+.ah-suggest-chip:active{opacity:.82;transform:scale(.97);}
+.ah-current-card{
+  border:1px solid var(--border);background:linear-gradient(180deg, rgba(28,35,48,.9), rgba(22,27,34,.98));
+  border-radius:14px;padding:14px;margin-bottom:12px;
+}
+.ah-current-title{
+  font-size:10px;color:var(--muted);text-transform:uppercase;
+  letter-spacing:.7px;font-family:'DM Mono',monospace;margin-bottom:8px;
+}
+.ah-current-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.ah-current-main{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.ah-current-status{
+  display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
+  border:1px solid;font-size:13px;font-weight:800;letter-spacing:.2px;
+}
+.ah-current-status.gest{background:rgba(57,211,83,.14);border-color:rgba(57,211,83,.32);color:var(--green);}
+.ah-current-status.vaz{background:rgba(255,123,114,.14);border-color:rgba(255,123,114,.32);color:var(--red);}
+.ah-current-status.sdg{background:rgba(240,136,62,.14);border-color:rgba(240,136,62,.32);color:var(--orange);}
+.ah-current-status.nd{background:rgba(139,148,158,.14);border-color:rgba(139,148,158,.26);color:var(--muted);}
+.ah-current-meta{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;line-height:1.5;}
+.ah-event-dg{
+  width:72px;min-height:52px;border-radius:12px;padding:8px 6px;
+  display:-webkit-flex;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;
+  font-size:18px;font-weight:800;flex-shrink:0;text-align:center;line-height:1;
+}
+.ah-event-dg small{
+  font-size:9px;letter-spacing:.5px;font-family:'DM Mono',monospace;
+}
+.ah-empty{
+  text-align:center;padding:32px 16px;
+  color:var(--muted);font-size:13px;font-family:'DM Mono',monospace;
+}
+.ah-matriz-title{
+  font-size:22px;font-weight:800;letter-spacing:-1px;margin-bottom:4px;
+}
+.ah-session-warn{
+  background:rgba(240,136,62,.12);border:1px solid rgba(240,136,62,.35);
+  color:var(--orange);font-size:11px;font-family:'DM Mono',monospace;
+  padding:8px 10px;border-radius:8px;margin-bottom:12px;
+}
+.ah-session-ok{
+  background:rgba(57,211,83,.1);border:1px solid rgba(57,211,83,.3);
+  color:var(--green);font-size:11px;font-family:'DM Mono',monospace;
+  padding:8px 10px;border-radius:8px;margin-bottom:12px;
+}
+.ah-event{
+  display:flex;gap:12px;align-items:flex-start;
+  padding:10px 12px;border-radius:10px;
+  background:var(--surface2);border:1px solid var(--border);
+  margin-bottom:8px;
+}
+.ah-dg-gest{background:rgba(57,211,83,.18);color:var(--green);}
+.ah-dg-vazia{background:rgba(255,123,114,.18);color:var(--red);}
+.ah-dg-sdg{background:rgba(240,136,62,.18);color:var(--orange);}
+.ah-dg-nd{background:var(--border);color:var(--muted);}
+.ah-event-info{flex:1;min-width:0;}
+.ah-event-top{font-size:13px;font-weight:700;line-height:1.3;}
+.ah-event-bot{font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:3px;line-height:1.5;}
+.ah-section-lbl{
+  font-size:10px;color:var(--muted);text-transform:uppercase;
+  letter-spacing:.7px;font-family:'DM Mono',monospace;
+  margin:14px 0 6px;
+}
+
+/* Botão 🔍 no campo */
+.campo-search-btn{
+  position:absolute;right:14px;top:50%;transform:translateY(-50%);
+  background:var(--surface);border:1px solid var(--border);
+  color:var(--purple);border-radius:8px;
+  padding:8px 10px;font-size:16px;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  min-height:44px;min-width:44px;
+}
+.campo-matrix-wrap{position:relative;width:100%;max-width:340px;}
+
+
+/* ═══════════════════════════════
+   ANIMAL EDITOR
+   ═══════════════════════════════ */
+.ah-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+.ah-btn{
+  background:none;border:1px solid var(--border);color:var(--text);
+  border-radius:8px;padding:7px 10px;font-size:11px;font-weight:700;
+  cursor:pointer;min-height:36px;font-family:'Syne',sans-serif;
+  -webkit-tap-highlight-color:transparent;
+}
+.ah-btn.edit{color:var(--blue);border-color:rgba(88,166,255,.35);}
+.ah-btn.delete{color:var(--red);border-color:rgba(255,123,114,.35);}
+.ah-btn:active{opacity:.82;transform:scale(.97);}
+#animalEditOverlay{
+  display:none;position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;
+  z-index:9600;background:rgba(13,17,23,.88);align-items:flex-end;justify-content:center;
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+}
+#animalEditOverlay.active{display:-webkit-flex;display:flex;}
+.ae-box{
+  background:var(--surface);border:1px solid var(--border);border-radius:20px 20px 0 0;
+  width:100%;max-width:620px;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;
+}
+.ae-header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px;border-bottom:1px solid var(--border);}
+.ae-title{font-size:18px;font-weight:800;letter-spacing:-.4px;}
+.ae-close{background:none;border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer;}
+.ae-body{padding:16px;overflow-y:auto;-webkit-overflow-scrolling:touch;}
+.ae-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+@media(max-width:520px){.ae-grid{grid-template-columns:1fr;}}
+.ae-footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 16px;border-top:1px solid var(--border);background:var(--surface);}
+.ae-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;border:1px solid rgba(88,166,255,.35);background:rgba(88,166,255,.08);color:var(--blue);font-size:11px;font-family:'DM Mono',monospace;margin-bottom:12px;}
+
+</style>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-msg" id="loadingMsg">Lendo planilha...</div>
+</div>
+
+<!-- Toast container -->
+<div id="toastContainer"></div>
+
+<!-- Confirm dialog -->
+<div id="confirmOverlay">
+  <div id="confirmBox">
+    <div id="confirmMsg"></div>
+    <div class="confirm-actions">
+      <button class="btn btn-outline" id="confirmCancel">Cancelar</button>
+      <button class="btn btn-danger" id="confirmOk">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Session warn bar -->
+<div id="sessionWarn">⚠ Persistência local indisponível (limite de armazenamento atingido). Dados mantidos apenas nesta sessão.</div>
+
+<!-- FAB: busca de animal (visível em qualquer aba) -->
+<button id="animalSearchFab" title="Consultar animal">🔍</button>
+
+<!-- Animal History Overlay -->
+<div id="animalHistoryOverlay">
+  <div class="ah-box">
+    <div class="ah-header">
+      <input type="text" class="ah-search-input" id="ahInput"
+             inputmode="numeric" pattern="[0-9]*"
+             placeholder="Nº Matriz" autocomplete="off">
+      <button class="ah-close" id="ahClose">✕</button>
+    </div>
+    <div class="ah-suggest-wrap" id="ahSuggestWrap" style="display:none;">
+      <div class="ah-suggest-title">Sugestões de matrizes</div>
+      <div class="ah-suggest-list" id="ahSuggest"></div>
+    </div>
+    <div class="ah-body" id="ahBody">
+      <div class="ah-empty">Digite o número da matriz para consultar o histórico.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Animal Edit Overlay -->
+<div id="animalEditOverlay">
+  <div class="ae-box">
+    <div class="ae-header">
+      <div class="ae-title">Editar registro do animal</div>
+      <button class="ae-close" id="aeClose">✕</button>
+    </div>
+    <div class="ae-body">
+      <div class="ae-pill" id="aeSourceLabel">Origem</div>
+      <div class="ae-grid">
+        <div class="field"><label>Ano</label><input type="text" id="aeAno"></div>
+        <div class="field"><label>Propriedade</label><input type="text" id="aeProp"></div>
+        <div class="field"><label>Lote</label><input type="text" id="aeLote"></div>
+        <div class="field"><label>Matriz *</label><input type="text" id="aeMatriz" inputmode="numeric"></div>
+        <div class="field"><label>Categoria</label><input type="text" id="aeCategoria"></div>
+        <div class="field" id="aeECCField"><label>ECC</label><input type="number" id="aeECC" inputmode="decimal" step="0.25" min="1" max="5"></div>
+        <div class="field" id="aeDataField"><label>Data</label><input type="date" id="aeData"></div>
+        <div class="field"><label>Touro</label><input type="text" id="aeTouro"></div>
+        <div class="field" id="aeInsemField"><label>Inseminador</label><input type="text" id="aeInsem"></div>
+        <div class="field" id="aeIATFField"><label>IATF</label><input type="text" id="aeIATF"></div>
+        <div class="field" id="aeProtoField"><label>Protocolo</label><input type="text" id="aeProto"></div>
+        <div class="field" id="aeDiasField"><label>Dias gestação</label><input type="number" id="aeDias" inputmode="numeric" min="1" max="289"></div>
+        <div class="field"><label>DG *</label><select id="aeDG"><option value="1">1 — Gestante</option><option value="0">0 — Vazia</option><option value="SDG">SDG</option></select></div>
+      </div>
+    </div>
+    <div class="ae-footer">
+      <button class="btn btn-danger" id="aeDeleteBtn">Excluir registro</button>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-outline" id="aeCancelBtn">Cancelar</button>
+        <button class="btn btn-primary" id="aeSaveBtn">Salvar alteração</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- Hidden file inputs para JSON snapshot -->
+<input type="file" id="fileJsonLoad" accept=".json" class="hidden">
+
+<!-- ═══════════════════════════════════════════
+     MODO CAMPO — overlay full-screen
+     ═══════════════════════════════════════════ -->
+<div id="campoOverlay">
+  <!-- Cabeçote -->
+  <div class="campo-header">
+    <div class="campo-lote-info">
+      <div class="campo-lote-name" id="campoLoteName">—</div>
+      <div class="campo-lote-sub" id="campoLoteSub">—</div>
+    </div>
+    <button class="campo-exit-btn" id="campoExitBtn">Sair</button>
+  </div>
+
+  <!-- Contador -->
+  <div class="campo-counter-bar">
+    <div class="campo-stat"><div class="campo-stat-val blue" id="cntTotal">0</div><div class="campo-stat-label">lançados</div></div>
+    <div class="campo-stat"><div class="campo-stat-val green" id="cntGest">0</div><div class="campo-stat-label">gestantes</div></div>
+    <div class="campo-stat"><div class="campo-stat-val" id="cntPct" style="color:var(--text)">0%</div><div class="campo-stat-label">concepção</div></div>
+    <div class="campo-stat"><div class="campo-stat-val red" id="cntVaz">0</div><div class="campo-stat-label">vazias</div></div>
+    <div class="campo-stat"><div class="campo-stat-val orange" id="cntSDG">0</div><div class="campo-stat-label">SDG</div></div>
+  </div>
+
+  <!-- Barra de progresso -->
+  <div class="campo-progress-wrap"><div class="campo-progress-bar" id="campoProgressBar"></div></div>
+
+  <!-- Centro: input + ECC -->
+  <div class="campo-center">
+    <div class="campo-matrix-label">Nº Matriz</div>
+    <div class="campo-matrix-wrap">
+      <input type="text" class="campo-matrix-input" id="campoMatrizInput"
+             inputmode="numeric" pattern="[0-9]*" placeholder="—"
+             autocomplete="off" autocorrect="off" spellcheck="false">
+      <button class="campo-search-btn" id="campoSearchBtn" title="Histórico do animal">🔍</button>
+    </div>
+
+    <!-- ECC rápido (oculto por padrão) -->
+    <div class="campo-ecc-row" id="campoECCRow" style="display:none;">
+      <span class="campo-ecc-label">ECC</span>
+      <button class="campo-ecc-btn" data-ecc="2.0">2,0</button>
+      <button class="campo-ecc-btn" data-ecc="2.5">2,5</button>
+      <button class="campo-ecc-btn selected" data-ecc="3.0">3,0</button>
+      <button class="campo-ecc-btn" data-ecc="3.5">3,5</button>
+      <button class="campo-ecc-btn" data-ecc="4.0">4,0</button>
+    </div>
+    <button class="campo-ecc-toggle" id="campoECCToggle">+ incluir ECC</button>
+
+    <!-- Último lançado -->
+    <div class="campo-last" id="campoLastEntry"></div>
+  </div>
+
+  <!-- Botões DG -->
+  <div class="campo-dg-area">
+    <button class="campo-dg-btn campo-btn-gest" id="campoGestBtn">
+      <span class="dg-icon">✓</span>GESTANTE
+    </button>
+    <button class="campo-dg-btn campo-btn-vazia" id="campoVaziaBtn">
+      <span class="dg-icon">✗</span>VAZIA
+    </button>
+    <button class="campo-dg-btn campo-btn-sdg" id="campoSDGBtn">
+      <span class="dg-icon">?</span>SDG
+    </button>
+  </div>
+
+  <!-- Rodapé -->
+  <div class="campo-footer">
+    <button class="campo-undo-btn" id="campoUndoBtn">↩ Desfazer</button>
+    <span id="campoDraftIndicator" style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;">rascunho salvo</span>
+    <button class="campo-finish-btn" id="campoFinishBtn">Finalizar →</button>
+  </div>
+</div>
+
+<!-- Sumário pós-campo -->
+<div id="campoSummaryOverlay">
+  <div class="campo-summary-box">
+    <div class="campo-summary-title">DG finalizado</div>
+    <div class="campo-summary-sub" id="campoSummarySub">—</div>
+    <div class="campo-summary-kpis">
+      <div class="campo-summary-kpi"><div class="val green" id="sumGest">0</div><div class="lbl">Gestantes</div></div>
+      <div class="campo-summary-kpi"><div class="val red" id="sumVaz">0</div><div class="lbl">Vazias</div></div>
+      <div class="campo-summary-kpi"><div class="val orange" id="sumSDG">0</div><div class="lbl">SDG</div></div>
+      <div class="campo-summary-kpi"><div class="val blue" id="sumTotal">0</div><div class="lbl">Total</div></div>
+      <div class="campo-summary-kpi"><div class="val" id="sumTax">0%</div><div class="lbl">Tx Concep.</div></div>
+      <div class="campo-summary-kpi"><div class="val" id="sumECC">—</div><div class="lbl">ECC médio</div></div>
+    </div>
+    <div class="campo-summary-actions">
+      <button class="btn btn-primary" id="sumMergeBtn">Mesclar nos Lançamentos</button>
+      <button class="btn btn-outline" id="sumExportBtn">Exportar CSV</button>
+      <button class="btn btn-danger" id="sumDiscardBtn">Descartar</button>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div class="brand">
+    <div class="brand-mark">RG</div>
+    <div>
+      <div class="brand-title">Reprogen</div>
+      <div class="brand-sub">Controle Reprodutivo Profissional • IATF + Monta Natural</div>
+    </div>
+  </div>
+  <div class="top-actions"><a class="btn btn-outline" href="./">Campo</a><a class="btn btn-outline" href="rebanho.html?receber">Receber Campo</a><a class="btn btn-outline" href="indicadores.html">Indicadores</a><a class="btn btn-outline" href="rebanho.html?conta">Sincronizar</a><button class="btn btn-outline" onclick="reloadCiclo(true)">Atualizar do Rebanho</button>
+    <span class="badge green" id="badgeIATF">0 IATF</span>
+    <span class="badge blue" id="badgeMN">0 MN</span>
+    <span class="badge orange" id="badgeStatus">Base vazia</span>
+    <input type="file" id="fileIATF" accept=".xlsx,.xls" multiple class="hidden">
+    <input type="file" id="fileMN" accept=".xlsx,.xls" multiple class="hidden">
+    <button class="btn btn-outline" id="btnOpenIATF">+ IATF</button>
+    <button class="btn btn-outline" id="btnOpenMN">+ MN</button>
+    <button class="btn-json" id="btnSaveJson" title="Salvar fazenda como JSON">💾 Salvar fazenda</button>
+    <button class="btn-json" id="btnLoadJson" title="Carregar fazenda de JSON">📂 Carregar fazenda</button>
+    <button class="btn btn-danger" id="btnReset">Reiniciar</button>
+  </div>
+</header>
+
+<div class="page">
+
+  <div class="hero">
+    <div class="card">
+      <div class="hero-title">Painel Reprodutivo Reprogen</div>
+      <div class="hero-sub">
+        Análise de IATF e monta natural. Use Receber Campo para conferir os lançamentos deste aparelho ou Sincronizar para buscar o Rebanho de outra unidade. Registros do Rebanho são exibidos para consulta. Faça as correções na base de origem.
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" onclick="switchTab('dashboard')">Abrir Dashboard</button>
+        <button class="btn btn-outline" onclick="switchTab('lancamento')">Ir para Lançamento</button>
+        <button class="btn btn-outline" onclick="switchTab('partos')">Ver Partos</button>
+      </div>
+      <!-- Import log -->
+      <div class="import-log" id="importLog"></div>
+    </div>
+    <div class="card">
+      <div class="section-title">Resumo rápido</div>
+      <div class="section-sub">Situação atual da base carregada</div>
+      <div class="quick-grid">
+        <div class="quick-item"><div class="quick-label">Arquivos</div><div class="quick-value" id="quickArquivos">0</div></div>
+        <div class="quick-item"><div class="quick-label">Matrizes únicas</div><div class="quick-value" id="quickMatrizes">0</div></div>
+        <div class="quick-item"><div class="quick-label">Registros IATF</div><div class="quick-value" id="quickIATF">0</div></div>
+        <div class="quick-item"><div class="quick-label">Registros MN</div><div class="quick-value" id="quickMN">0</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="filters">
+      <div class="field"><label>Ano</label><select id="fAno"><option value="">Todos os anos</option></select></div>
+      <div class="field"><label>Propriedade</label><select id="fProp"><option value="">Todas as propriedades</option></select></div>
+      <div class="field">
+        <label>Categoria</label>
+        <select id="fCategoria">
+          <option value="">Todas</option>
+          <option value="SOLTEIRA">SOLTEIRA</option>
+          <option value="NULIPARA">NULIPARA</option>
+          <option value="PRIMIPARA">PRIMIPARA</option>
+          <option value="MULTIPARA">MULTIPARA</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Origem</label>
+        <select id="fOrigem">
+          <option value="">IATF + MN</option>
+          <option value="IATF">IATF</option>
+          <option value="MN">MN</option>
+        </select>
+      </div>
+      <div class="field"><label>&nbsp;</label><button class="btn btn-outline" id="btnClearFilters">Limpar filtros</button></div>
+      <span class="badge" id="filterCount">0 registros ativos</span>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="dashboard">Dashboard</button>
+    <button class="tab-btn" data-tab="lotes">Lotes</button>
+    <button class="tab-btn" data-tab="touros">Touros</button>
+    <button class="tab-btn" data-tab="protocolos">Protocolos</button>
+    <button class="tab-btn" data-tab="categoria">Categoria</button>
+    <button class="tab-btn" data-tab="dispositivo">Dispositivo</button>
+    <button class="tab-btn" data-tab="evolucao">Evolução</button>
+    <button class="tab-btn" data-tab="partos">Partos</button>
+    <button class="tab-btn" data-tab="mn">MN</button>
+    <button class="tab-btn" data-tab="comparativo">Comparativo</button>
+    <button class="tab-btn" data-tab="lancamento">Lançamento</button>
+    <button class="tab-btn" data-tab="campo" style="color:var(--green);border:1px solid rgba(57,211,83,.3);">📱 Campo</button>
+    <button class="tab-btn" data-tab="cadastros">Cadastros</button>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="panel active" id="panel-dashboard">
+    <div id="dashEmptyState" class="card empty-state" style="display:none;">
+      <div class="empty-icon">🐄</div>
+      <div class="empty-title">Base vazia</div>
+      <div class="empty-sub">Carregue uma planilha ConceptPlus para visualizar o dashboard. Use os botões <strong>+ IATF</strong> ou <strong>+ MN</strong> no cabeçalho.</div>
+      <div class="empty-actions">
+        <button class="btn btn-primary" id="btnEmptyIATF">+ Carregar IATF</button>
+        <button class="btn btn-outline" id="btnEmptyMN">+ Carregar MN</button>
+      </div>
+    </div>
+    <div id="dashContent">
+      <div class="kpi-grid">
+        <div class="kpi green"><div class="label">Tx Concepção IATF</div><div class="value" id="kpiConc">0%</div><div class="sub" id="kpiConcSub">0 prenhas / 0 com DG</div></div>
+        <div class="kpi blue"><div class="label">Tx Prenhez Rebanho</div><div class="value" id="kpiPrenhez">0%</div><div class="sub" id="kpiPrenhezSub">0 gestantes / 0 matrizes</div></div>
+        <div class="kpi blue"><div class="label">Matrizes Únicas</div><div class="value" id="kpiMatrizes">0</div><div class="sub">IATF + MN</div></div>
+        <div class="kpi orange"><div class="label">IATFs</div><div class="value" id="kpiIATFs">0</div><div class="sub">Eventos carregados</div></div>
+        <div class="kpi purple"><div class="label">ECC Médio</div><div class="value" id="kpiECC">0.00</div><div class="sub">Escala 1–5</div></div>
+        <div class="kpi orange"><div class="label">Partos Previstos</div><div class="value" id="kpiPartos">0</div><div class="sub">IATF + MN</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="card"><div class="section-title">Resultado DG geral</div><div class="section-sub">DG final com fallback em DG 30–60d</div><div class="chart-wrap"><canvas id="chartDG"></canvas></div></div>
+        <div class="card"><div class="section-title">Distribuição por categoria</div><div class="section-sub">Composição atual da base</div><div class="chart-wrap"><canvas id="chartCategoria"></canvas></div></div>
+      </div>
+      <div class="grid-2">
+        <div class="card"><div class="section-title">Taxa por retiro</div><div class="section-sub">Leitura visual por grupos principais</div><div class="chart-wrap tall"><canvas id="chartRetiro"></canvas></div></div>
+        <div class="card"><div class="section-title">Origem das prenhezes</div><div class="section-sub">IATF, MN e coincidência</div><div class="chart-wrap"><canvas id="chartOrigemPrenhez"></canvas></div></div>
+      </div>
+      <div class="grid-2">
+        <div class="card"><div class="section-title">Leitura operacional</div><div class="section-sub">Pontos rápidos da base atual</div><div class="list-stack" id="operationalList"></div></div>
+        <div class="card"><div class="section-title">Inteligência reprodutiva</div><div class="section-sub">Alertas, destaques e recomendações automáticas</div><div class="list-stack" id="insightsList"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOTES -->
+  <div class="panel" id="panel-lotes">
+    <div class="grid-2">
+      <div class="card"><div class="section-title">Taxa por lote</div><div class="section-sub">Taxa de concepção por lote IATF</div><div class="chart-wrap tall"><canvas id="chartLotes"></canvas></div></div>
+      <div class="card">
+        <div class="section-title">Resumo por lote</div>
+        <div class="section-sub">Tx concepção e tx prenhez por matrizes únicas</div>
+        <div class="table-wrap">
+          <table><thead><tr><th>Lote</th><th>Retiro</th><th>Matrizes</th><th>IATFs</th><th>c/DG</th><th>Tx Concep.</th><th>Tx Prenhez</th></tr></thead>
+          <tbody id="tblLotesBody"><tr><td colspan="7">Sem dados ainda.</td></tr></tbody></table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOUROS -->
+  <div class="panel" id="panel-touros">
+    <div class="grid-2">
+      <div class="card"><div class="section-title">Ranking por touro</div><div class="section-sub">Tx concepção com volume mínimo de DG</div><div class="chart-wrap tall"><canvas id="chartTouros"></canvas></div></div>
+      <div class="card">
+        <div class="section-title">Resumo por touro</div><div class="section-sub">Volume, tx concepção e tx prenhez</div>
+        <div class="table-wrap">
+          <table><thead><tr><th>#</th><th>Touro</th><th>Matrizes</th><th>IATFs</th><th>c/DG</th><th>Tx Concep.</th><th>Tx Prenhez</th></tr></thead>
+          <tbody id="tblTourosBody"><tr><td colspan="7">Sem dados ainda.</td></tr></tbody></table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROTOCOLOS -->
+  <div class="panel" id="panel-protocolos">
+    <div class="grid-2">
+      <div class="card"><div class="section-title">Taxa por protocolo</div><div class="section-sub">Tx concepção por protocolo utilizado</div><div class="chart-wrap tall"><canvas id="chartProtocolos"></canvas></div></div>
+      <div class="card"><div class="section-title">Volume por protocolo</div><div class="section-sub">Total de IATFs por protocolo</div><div class="chart-wrap tall"><canvas id="chartProtocolosVol"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="section-title">Resumo por protocolo</div><div class="section-sub">Volume, com DG, gestantes e taxa</div>
+      <div class="table-wrap"><table><thead><tr><th>Protocolo</th><th>Total</th><th>c/DG</th><th>Gest.</th><th>Tx Concep.</th></tr></thead>
+      <tbody id="tblProtocolosBody"><tr><td colspan="5">Sem dados ainda.</td></tr></tbody></table></div>
+    </div>
+  </div>
+
+  <!-- CATEGORIA -->
+  <div class="panel" id="panel-categoria">
+    <div class="grid-2">
+      <div class="card"><div class="section-title">Prenhez por categoria</div><div class="section-sub">Tx concepção dentro de cada categoria</div><div class="chart-wrap"><canvas id="chartCategoriaPct"></canvas></div></div>
+      <div class="card"><div class="section-title">ECC médio por categoria</div><div class="section-sub">Leitura da condição corporal média</div><div class="chart-wrap"><canvas id="chartCategoriaECC"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- DISPOSITIVO -->
+  <div class="panel" id="panel-dispositivo">
+    <div class="grid-2">
+      <div class="card"><div class="section-title">Taxa por uso do dispositivo</div><div class="section-sub">NOVO, MONODOSE e reutilizações</div><div class="chart-wrap"><canvas id="chartDispositivoUso"></canvas></div></div>
+      <div class="card">
+        <div class="section-title">Resumo por uso</div><div class="section-sub">Volume e taxa por tipo de uso</div>
+        <div class="table-wrap"><table><thead><tr><th>Uso</th><th>Total</th><th>c/DG</th><th>Gest.</th><th>Tx Concep.</th></tr></thead>
+        <tbody id="tblDispositivoBody"><tr><td colspan="5">Sem dados ainda.</td></tr></tbody></table></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EVOLUÇÃO -->
+  <div class="panel" id="panel-evolucao">
+    <div class="grid-2">
+      <div class="card"><div class="section-title">Tx concepção por IATF</div><div class="section-sub">Tendência por rodada</div><div class="chart-wrap"><canvas id="chartEvolucao"></canvas></div></div>
+      <div class="card"><div class="section-title">Volume por IATF</div><div class="section-sub">Total por rodada</div><div class="chart-wrap"><canvas id="chartEvolucaoVol"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- PARTOS -->
+  <div class="panel" id="panel-partos">
+    <div class="grid-2">
+      <div class="card"><div class="section-title">Partos por mês</div><div class="section-sub">IATF + MN consolidados</div><div class="chart-wrap tall"><canvas id="chartPartos"></canvas></div></div>
+      <div class="card">
+        <div class="section-title">Lista resumida</div><div class="section-sub">Prévia operacional</div>
+        <div class="table-wrap"><table><thead><tr><th>Origem</th><th>Matriz</th><th>Parto</th><th>Desmama</th></tr></thead>
+        <tbody id="partosTablePreview"><tr><td colspan="4">Sem dados ainda.</td></tr></tbody></table></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="section-title">Resumo de partos</div><div class="section-sub">Faixa produtiva prevista</div>
+      <div class="list-stack" id="partosSummary"><div class="list-item"><strong>Sem dados</strong><span>Nenhum parto calculado ainda.</span></div></div>
+    </div>
+  </div>
+
+  <!-- MN -->
+  <div class="panel" id="panel-mn">
+    <div class="grid-2">
+      <div class="card">
+        <div class="section-title">Registro individual MN</div><div class="section-sub">Cálculo rápido de concepção, parto e desmama</div>
+        <div class="grid-2">
+          <div class="field"><label>Matriz</label><input type="text" id="mnMatriz" inputmode="numeric" placeholder="1234"></div>
+          <div class="field"><label>Lote</label><input type="text" id="mnLote" placeholder="LOTE MN"></div>
+          <div class="field"><label>Touro MN</label><input type="text" id="mnTouro" placeholder="TOURO"></div>
+          <div class="field"><label>Categoria</label><select id="mnCategoria"><option value="MULTIPARA">MULTIPARA</option><option value="PRIMIPARA">PRIMIPARA</option><option value="NULIPARA">NULIPARA</option><option value="SOLTEIRA">SOLTEIRA</option></select></div>
+          <div class="field"><label>Data DG</label><input type="date" id="mnDataDG"></div>
+          <div class="field"><label>Dias gestação</label><input type="number" id="mnDias" inputmode="numeric" min="1" max="289" placeholder="45"></div>
+        </div>
+        <div class="actions" style="margin-top:14px;">
+          <button class="btn btn-primary" id="btnCalcMN">Calcular MN</button>
+          <button class="btn btn-outline" id="btnAddMNManual">Adicionar MN</button>
+        </div>
+        <div class="list-stack" id="mnCalcResult" style="margin-top:14px;"></div>
+      </div>
+      <div class="card">
+        <div class="section-title">Resumo MN</div><div class="section-sub">Situação dos registros de monta natural</div>
+        <div class="quick-grid">
+          <div class="quick-item"><div class="quick-label">Registros</div><div class="quick-value" id="mnResumoTotal">0</div></div>
+          <div class="quick-item"><div class="quick-label">Gestantes</div><div class="quick-value" id="mnResumoGest">0</div></div>
+          <div class="quick-item"><div class="quick-label">Partos</div><div class="quick-value" id="mnResumoPartos">0</div></div>
+          <div class="quick-item"><div class="quick-label">Matrizes únicas</div><div class="quick-value" id="mnResumoMatrizes">0</div></div>
+        </div>
+        <div class="chart-wrap" style="margin-top:16px;"><canvas id="chartMN"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="section-title">Lista MN</div><div class="section-sub">Registros importados e inserções manuais</div>
+      <div class="table-wrap"><table><thead><tr><th>Matriz</th><th>Lote</th><th>Touro</th><th>Data DG</th><th>Dias</th><th>Parto</th><th>Desmama</th></tr></thead>
+      <tbody id="tblMNBody"><tr><td colspan="7">Sem dados ainda.</td></tr></tbody></table></div>
+    </div>
+  </div>
+
+  <!-- COMPARATIVO -->
+  <div class="panel" id="panel-comparativo">
+    <div class="grid-2">
+      <div class="card"><div class="section-title">Tx concepção por ano</div><div class="section-sub">Comparativo entre bases carregadas</div><div class="chart-wrap"><canvas id="chartCompConc"></canvas></div></div>
+      <div class="card"><div class="section-title">Tx prenhez rebanho por ano</div><div class="section-sub">Gestantes únicas por matrizes com DG</div><div class="chart-wrap"><canvas id="chartCompPrenhez"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="section-title">Resumo comparativo</div><div class="section-sub">Ano, IATFs, matrizes e taxas</div>
+      <div class="table-wrap"><table><thead><tr><th>Ano</th><th>IATFs</th><th>Matrizes</th><th>Tx Concep.</th><th>Tx Prenhez</th></tr></thead>
+      <tbody id="tblComparativoBody"><tr><td colspan="5">Carregue 2 ou mais anos para comparar.</td></tr></tbody></table></div>
+    </div>
+  </div>
+
+  <!-- LANÇAMENTO -->
+  <div class="panel" id="panel-lancamento">
+    <div class="grid-2">
+      <div class="card">
+        <div class="section-title">Lançamento IATF</div><div class="section-sub">Fluxo rápido para campo e escritório</div>
+        <div class="grid-2">
+          <div class="field"><label>Ano *</label><input type="number" id="lcAno" value="2026"></div>
+          <div class="field"><label>Propriedade *</label><input type="text" id="lcProp" placeholder="CHAO PRETO"></div>
+          <div class="field"><label>Lote *</label><input type="text" id="lcLote" placeholder="LOTE 01"></div>
+          <div class="field"><label>Matriz *</label><input type="text" id="lcMatriz" inputmode="numeric" placeholder="1234"></div>
+          <div class="field"><label>Categoria</label><select id="lcCategoria"><option value="MULTIPARA">MULTIPARA</option><option value="PRIMIPARA">PRIMIPARA</option><option value="NULIPARA">NULIPARA</option><option value="SOLTEIRA">SOLTEIRA</option></select></div>
+          <div class="field"><label>ECC</label><input type="number" id="lcECC" inputmode="decimal" step="0.25" min="1" max="5" placeholder="3.00"></div>
+          <div class="field"><label>Data IA</label><input type="date" id="lcDataIA"></div>
+          <div class="field"><label>Touro</label><input type="text" id="lcTouro" placeholder="BOEING"></div>
+          <div class="field"><label>DG</label><select id="lcDG"><option value="1">1 — Gestante</option><option value="0">0 — Vazia</option><option value="SDG">SDG</option></select></div>
+          <div class="field"><label>Inseminador</label><input type="text" id="lcInseminador" placeholder="NOME"></div>
+        </div>
+        <div class="actions" style="margin-top:14px;">
+          <button class="btn btn-primary" id="btnAddLancamento">Adicionar registro</button>
+          <button class="btn btn-outline" id="btnQuickGest">✓ Gestante</button>
+          <button class="btn btn-outline" id="btnQuickVazia">✗ Vazia</button>
+          <button class="btn btn-outline" id="btnQuickSDG">? SDG</button>
+          <button class="btn btn-outline" id="btnFillDemo">Inserir exemplo</button>
+          <button class="btn btn-outline" id="btnExportCSV">Exportar CSV</button>
+          <button class="btn btn-danger" id="btnClearLancamentos">Limpar lançamentos</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-title">Resumo do lançamento</div><div class="section-sub">Acompanhamento rápido do lote digitado</div>
+        <div class="quick-grid">
+          <div class="quick-item"><div class="quick-label">Gestantes</div><div class="quick-value" id="launchGest">0</div></div>
+          <div class="quick-item"><div class="quick-label">Vazias</div><div class="quick-value" id="launchVaz">0</div></div>
+          <div class="quick-item"><div class="quick-label">SDG</div><div class="quick-value" id="launchSDG">0</div></div>
+          <div class="quick-item"><div class="quick-label">Tx Concepção</div><div class="quick-value" id="launchTax">0%</div></div>
+        </div>
+        <div class="note" style="margin-top:14px;">Use Enter: Matriz → ECC → DG → lançamento.</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="section-title">Tabela de lançamentos</div><div class="section-sub">Base temporária local</div>
+      <div class="table-wrap"><table><thead><tr><th>Ano</th><th>Propriedade</th><th>Lote</th><th>Matriz</th><th>Categoria</th><th>ECC</th><th>Data IA</th><th>Touro</th><th>DG</th><th>Ações</th></tr></thead>
+      <tbody id="launchTableBody"><tr><td colspan="10">Nenhum lançamento ainda.</td></tr></tbody></table></div>
+    </div>
+  </div>
+
+  <!-- CAMPO (setup) -->
+  <div class="panel" id="panel-campo">
+    <div class="card">
+      <div class="section-title">📱 Modo Campo — DG rápido</div>
+      <div class="section-sub">Tela full-screen otimizada para celular na mangueira. Uma mão, um animal, três botões.</div>
+
+      <div id="campoDraftAlert" class="campo-draft-badge" style="margin-bottom:14px;">
+        ⚠ Rascunho pendente — toque para retomar
+      </div>
+
+      <div class="campo-setup-grid">
+        <div class="field"><label>Ano *</label><input type="number" id="setupAno" value="2026"></div>
+        <div class="field"><label>Propriedade *</label><input type="text" id="setupProp" placeholder="CHAO PRETO"></div>
+        <div class="field" style="grid-column:1/-1"><label>Lote *</label><input type="text" id="setupLote" placeholder="LOTE 14 — DURO I"></div>
+        <div class="field"><label>Total esperado</label><input type="number" id="setupTotal" inputmode="numeric" placeholder="145 (opcional)"></div>
+        <div class="field"><label>Inseminador</label><input type="text" id="setupInseminador" placeholder="ALEXANDRE"></div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px;margin-top:12px;">
+        <input type="checkbox" id="setupECC" style="width:18px;height:18px;accent-color:var(--blue);">
+        <label for="setupECC" style="font-size:13px;cursor:pointer;">Incluir ECC por animal (botões rápidos)</label>
+      </div>
+
+      <button class="campo-setup-btn" id="btnIniciarCampo">
+        <span style="font-size:22px;">🐄</span> INICIAR DG NO CAMPO
+      </button>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Como funciona</div>
+      <div class="section-sub">Fluxo da tela de campo</div>
+      <div class="list-stack">
+        <div class="list-item"><strong>1. Configure</strong><span>Preencha lote + ano + propriedade acima</span></div>
+        <div class="list-item"><strong>2. Inicie</strong><span>Tela full-screen abre — sem menus, sem barra</span></div>
+        <div class="list-item"><strong>3. Digite a matriz</strong><span>Teclado numérico, fonte grande</span></div>
+        <div class="list-item"><strong>4. Toque o DG</strong><span>GESTANTE / VAZIA / SDG — botões enormes</span></div>
+        <div class="list-item"><strong>5. Repita</strong><span>Campo limpa e aguarda o próximo animal</span></div>
+        <div class="list-item"><strong>6. Finalize</strong><span>Mescla nos Lançamentos ou exporta CSV</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="panel" id="panel-cadastros">
+    <div class="grid-3">
+      <div class="card">
+        <div class="section-title">Cadastro base</div><div class="section-sub">Estrutura futura do produto</div>
+        <div class="list-stack">
+          <div class="list-item"><strong>Propriedades</strong><span>Em evolução</span></div>
+          <div class="list-item"><strong>Lotes</strong><span>Em evolução</span></div>
+          <div class="list-item"><strong>Touros</strong><span>Em evolução</span></div>
+          <div class="list-item"><strong>Inseminadores</strong><span>Em evolução</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-title">Persistência local</div><div class="section-sub">Status da base local do navegador</div>
+        <div class="list-stack">
+          <div class="list-item"><strong>Arquivos</strong><span id="cadFiles">0</span></div>
+          <div class="list-item"><strong>IATF</strong><span id="cadIATF">0</span></div>
+          <div class="list-item"><strong>MN</strong><span id="cadMN">0</span></div>
+          <div class="list-item"><strong>Lançamentos</strong><span id="cadLanc">0</span></div>
+          <div class="list-item"><strong>Modo persistência</strong><span id="cadPersist">localStorage</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-title">Observações</div><div class="section-sub">Base atual do produto</div>
+        <div class="note">
+          Esta versão já opera offline no navegador, com persistência local,
+          leitura de planilhas, dashboard técnico, MN manual, comparativo e lançamento rápido.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">Reprogen v3.1 • single-file HTML • Android + computador • persistência local ativa</div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// CONSTANTES
+// ─────────────────────────────────────────────
+var STORAGE_KEY = 'reprogen_profissional_v1';
+var SKIP_SHEETS = ['LEGENDA','MN','RESUMO','INSTRUCOES','PLANILHA1','PLANILHA2','PLANILHA3'];
+var persistenceOK = true; // assume true until proven otherwise
+
+var COLUMNS = {
+  ANO:'ANO', PROP:'PROPRIEDADE', LOTE:'LOTE IATF',
+  MATRIZ:'Nº DA MATRIZ (INDIVIDUAL)', CATEGORIA:'CATEGORIA', ECC:'ECC',
+  IATF:'1ª, 2ª OU 3ª IATF', PROTO:'PROTOCOLO UTILIZADO', DISP:'NÚMERO USO DISPOSITIVO',
+  DATAIA:'DATA IA', TOURO:'NOME TOURO', INSEMINADOR:'INSEMINADOR',
+  DG30:'DG 30 a 60d', DGFINAL:'DG FINAL'
+};
+
+var MNCOLS = {
+  ANO:'ANO', PROP:'PROPRIEDADE', LOTE:'LOTE', MATRIZ:'Nº MATRIZ',
+  CAT:'CATEGORIA', TOURO:'TOURO MN', DATADG:'DATA DG',
+  DIAS:'DIAS GESTACAO NO DG', DG:'DG'
+};
+
+var renderCache = { lotes:null, touros:null };
+
+var appState = {
+  files:[], gData:[], mnData:[],
+  filteredIATF:[], filteredMN:[],
+  lancamentos:[], mnManual:[],
+  charts:{}
+};
+
+var uidSeed = 0;
+var animalSearchState = { currentMatriz:'', eventos:[], editing:null };
+
+function makeUid(prefix){
+  uidSeed += 1;
+  return (prefix||'ROW') + '_' + (new Date().getTime()) + '_' + uidSeed;
+}
+
+function sameCampoPair(l, g){
+  return trimText(l.ano)===trimText(g[COLUMNS.ANO]||g._srcAno)
+    && upper(l.propriedade)===upper(g[COLUMNS.PROP]||g._srcProp)
+    && upper(l.lote)===upper(g[COLUMNS.LOTE])
+    && trimText(l.matriz)===trimText(g[COLUMNS.MATRIZ])
+    && trimText(l.inseminador)===trimText(g[COLUMNS.INSEMINADOR])
+    && trimText(l.dg)===trimText(g[COLUMNS.DGFINAL]||dgEfetivo(g));
+}
+
+function ensureRowIds(){
+  var i, j, row, used = {};
+  for (i=0;i<appState.lancamentos.length;i++) if (!appState.lancamentos[i]._rowId) appState.lancamentos[i]._rowId = makeUid('LAN');
+  for (i=0;i<appState.mnData.length;i++) if (!appState.mnData[i]._rowId) appState.mnData[i]._rowId = makeUid('MN');
+  for (i=0;i<appState.mnManual.length;i++) if (!appState.mnManual[i]._rowId) appState.mnManual[i]._rowId = makeUid('MNM');
+  for (i=0;i<appState.gData.length;i++){
+    row = appState.gData[i];
+    if (row._srcFile==='CAMPO') continue;
+    if (!row._rowId) row._rowId = makeUid('IATF');
+  }
+  for (i=0;i<appState.gData.length;i++){
+    row = appState.gData[i];
+    if (row._srcFile!=='CAMPO') continue;
+    if (row._rowId) continue;
+    for (j=0;j<appState.lancamentos.length;j++){
+      if (used[j]) continue;
+      if (sameCampoPair(appState.lancamentos[j], row)){
+        used[j] = true;
+        row._rowId = appState.lancamentos[j]._rowId || makeUid('CAMPO');
+        appState.lancamentos[j]._rowId = row._rowId;
+        break;
+      }
+    }
+    if (!row._rowId) row._rowId = makeUid('CAMPO');
+  }
+}
+
+function syncLinkedCampoRecord(sourceType, row){
+  var i, other;
+  if (!row || !row._rowId) return;
+  if (sourceType==='gData'){
+    for (i=0;i<appState.lancamentos.length;i++){
+      other = appState.lancamentos[i];
+      if (other._rowId!==row._rowId) continue;
+      other.ano = trimText(row[COLUMNS.ANO]||row._srcAno);
+      other.propriedade = upper(row[COLUMNS.PROP]||row._srcProp);
+      other.lote = upper(row[COLUMNS.LOTE]);
+      other.matriz = trimText(row[COLUMNS.MATRIZ]);
+      other.categoria = upper(row[COLUMNS.CATEGORIA]);
+      other.ecc = trimText(row[COLUMNS.ECC]);
+      other.dataIA = trimText(row[COLUMNS.DATAIA]);
+      other.touro = upper(row[COLUMNS.TOURO]);
+      other.dg = trimText(row[COLUMNS.DGFINAL]||dgEfetivo(row));
+      other.inseminador = upper(row[COLUMNS.INSEMINADOR]);
+    }
+  } else if (sourceType==='lancamentos'){
+    for (i=0;i<appState.gData.length;i++){
+      other = appState.gData[i];
+      if (other._rowId!==row._rowId) continue;
+      other[COLUMNS.ANO] = trimText(row.ano);
+      other[COLUMNS.PROP] = upper(row.propriedade);
+      other[COLUMNS.LOTE] = upper(row.lote);
+      other[COLUMNS.MATRIZ] = trimText(row.matriz);
+      other[COLUMNS.CATEGORIA] = upper(row.categoria);
+      other[COLUMNS.ECC] = trimText(row.ecc);
+      other[COLUMNS.DATAIA] = trimText(row.dataIA);
+      other[COLUMNS.TOURO] = upper(row.touro);
+      other[COLUMNS.INSEMINADOR] = upper(row.inseminador);
+      other[COLUMNS.DGFINAL] = trimText(row.dg);
+      other._srcAno = trimText(row.ano);
+      other._srcProp = upper(row.propriedade);
+    }
+  }
+}
+
+function removeLinkedCampoRecord(sourceType, row){
+  var i;
+  if (!row || !row._rowId) return;
+  if (sourceType==='gData'){
+    for (i=appState.lancamentos.length-1;i>=0;i--) if (appState.lancamentos[i]._rowId===row._rowId) appState.lancamentos.splice(i,1);
+  } else if (sourceType==='lancamentos'){
+    for (i=appState.gData.length-1;i>=0;i--) if (appState.gData[i]._rowId===row._rowId) appState.gData.splice(i,1);
+  }
+}
+
+function refreshAfterAnimalEdit(matriz){
+  ensureRowIds();
+  fillFilters();
+  applyFilters();
+  renderLancamentos();
+  renderMN();
+  renderComparativo();
+  renderCadastrosInfo();
+  if (matriz) renderAnimalHistory(matriz);
+  saveState();
+}
+
+
+// ─────────────────────────────────────────────
+// UTILITÁRIOS DE STRING / DATA
+// ─────────────────────────────────────────────
+function byId(id){ return document.getElementById(id); }
+function trimText(v){ return String(v == null ? '' : v).replace(/^\s+|\s+$/g,''); }
+function upper(v){ return trimText(v).toUpperCase(); }
+function pad2(n){ return String(n).length < 2 ? '0' + n : String(n); }
+
+function parseDate(v){
+  if (!v) return null;
+  if (Object.prototype.toString.call(v) === '[object Date]') return isNaN(v.getTime()) ? null : v;
+  if (typeof v === 'number') return new Date(Math.round((v - 25569) * 86400 * 1000));
+  if (typeof v === 'string'){
+    var m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return new Date(parseInt(m[3],10), parseInt(m[2],10)-1, parseInt(m[1],10));
+    // ISO yyyy-mm-dd
+    var m2 = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m2) return new Date(parseInt(m2[1],10), parseInt(m2[2],10)-1, parseInt(m2[3],10));
+    var d = new Date(v);
+    if (!isNaN(d.getTime())) return d;
+  }
+  return null;
+}
+
+function addDays(date, days){
+  if (!date) return null;
+  var d = new Date(date.getTime());
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+function fmtDate(date){
+  if (!date) return '—';
+  return date.toLocaleDateString('pt-BR');
+}
+
+// ─────────────────────────────────────────────
+// DG HELPERS
+// ─────────────────────────────────────────────
+function hasDG(v){
+  var s = upper(v);
+  return s !== '' && s !== 'SDG' && s !== 'NAN' && s !== 'NONE' && s !== 'NULL';
+}
+function normalizeDG(v){
+  var s = upper(v);
+  if (s === '1' || s === 'PRENHA' || s === 'GESTANTE') return '1';
+  if (s === '0' || s === 'VAZIA') return '0';
+  if (s === 'SDG') return 'SDG';
+  return s;
+}
+function isDGOne(v){ return normalizeDG(v) === '1'; }
+function dgEfetivo(row){
+  if (hasDG(row[COLUMNS.DGFINAL])) return normalizeDG(row[COLUMNS.DGFINAL]);
+  if (hasDG(row[COLUMNS.DG30])) return normalizeDG(row[COLUMNS.DG30]);
+  return '';
+}
+
+// ─────────────────────────────────────────────
+// ANO FALLBACK — FIX #6
+// Estratégia: ANO col → ano de DATA IA → regex no nome do arquivo
+// ─────────────────────────────────────────────
+function extractAnoFallback(anoVal, dataIA, fileName){
+  var s = trimText(anoVal);
+  if (s && s.match(/^\d{4}$/)) return s;
+
+  // tentar extrair de DATA IA
+  var d = parseDate(dataIA);
+  if (d){
+    var y = d.getFullYear();
+    if (y > 2000 && y < 2100) return String(y);
+  }
+
+  // tentar extrair do nome do arquivo (ex: 2025, 25_26, 2025_26)
+  var m = fileName.match(/\b(20\d{2})\b/);
+  if (m) return m[1];
+
+  return '';
+}
+
+function normalizeCategoria(v){
+  var s = upper(v);
+  if (s === 'NULÍPARA' || s === 'NULIPARA') return 'NULIPARA';
+  if (s === 'PRIMÍPARA' || s === 'PRIMIPARA') return 'PRIMIPARA';
+  if (s === 'MULTÍPARA' || s === 'MULTIPARA') return 'MULTIPARA';
+  return s;
+}
+
+// ─────────────────────────────────────────────
+// TOAST SYSTEM — FIX #1
+// ─────────────────────────────────────────────
+function showToast(msg, type, duration){
+  type = type || 'info';
+  duration = duration || 3500;
+  var container = byId('toastContainer');
+  var el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.innerHTML = '<span>' + msg + '</span><button class="toast-close" onclick="dismissToast(this)">✕</button>';
+  container.appendChild(el);
+  setTimeout(function(){
+    el.classList.add('out');
+    setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 220);
+  }, duration);
+}
+function dismissToast(btn){ btn.parentNode.classList.add('out'); }
+
+// ─────────────────────────────────────────────
+// LOADING OVERLAY — FIX #2
+// ─────────────────────────────────────────────
+function showLoading(msg){
+  byId('loadingMsg').textContent = msg || 'Lendo planilha...';
+  byId('loadingOverlay').classList.add('active');
+}
+function hideLoading(){
+  byId('loadingOverlay').classList.remove('active');
+}
+
+// ─────────────────────────────────────────────
+// CONFIRM DIALOG
+// ─────────────────────────────────────────────
+var _confirmCallback = null;
+function showConfirm(msg, cb){
+  byId('confirmMsg').textContent = msg;
+  _confirmCallback = cb;
+  byId('confirmOverlay').classList.add('active');
+}
+function bindConfirm(){
+  byId('confirmOk').onclick = function(){
+    byId('confirmOverlay').classList.remove('active');
+    if (_confirmCallback) _confirmCallback();
+    _confirmCallback = null;
+  };
+  byId('confirmCancel').onclick = function(){
+    byId('confirmOverlay').classList.remove('active');
+    _confirmCallback = null;
+  };
+}
+
+// ─────────────────────────────────────────────
+// PERSISTÊNCIA — FIX #3
+// ─────────────────────────────────────────────
+function saveState(){
+  if (!persistenceOK) return; // modo sessão
+  try {
+    var payload = JSON.stringify({
+      files: appState.files,
+      gData: appState.gData.filter(r=>!r._ciclo),
+      mnData: appState.mnData.filter(r=>!r._ciclo),
+      lancamentos: appState.lancamentos,
+      mnManual: appState.mnManual
+    });
+    // Verificação preventiva de tamanho (~5MB = 5_242_880 bytes)
+    if (payload.length > 4_500_000) {
+      persistenceOK = false;
+      byId('sessionWarn').classList.add('active');
+      byId('cadPersist').textContent = 'sessão (base grande)';
+      showToast('Base muito grande para localStorage. Dados mantidos na sessão.', 'warn', 6000);
+      return;
+    }
+    localStorage.setItem(STORAGE_KEY, payload);
+  } catch(e){
+    if (e.name === 'QuotaExceededError' || (e.code && e.code === 22)){
+      persistenceOK = false;
+      byId('sessionWarn').classList.add('active');
+      byId('cadPersist').textContent = 'sessão (quota atingida)';
+      showToast('Limite de armazenamento local atingido. Dados mantidos na sessão.', 'warn', 6000);
+    }
+  }
+}
+
+function loadState(){
+  var raw, parsed;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    parsed = JSON.parse(raw);
+    if (parsed){
+      appState.files = parsed.files || [];
+      appState.gData = parsed.gData || [];
+      appState.mnData = parsed.mnData || [];
+      appState.lancamentos = parsed.lancamentos || [];
+      appState.mnManual = parsed.mnManual || [];
+    }
+  } catch(e){}
+}
+
+function clearSavedState(){
+  try { localStorage.removeItem(STORAGE_KEY); } catch(e){}
+}
+
+// ─────────────────────────────────────────────
+// RENDER CACHE — FIX #5
+// Chave sem índice posicional — usa hash do conteúdo lote+matriz
+// ─────────────────────────────────────────────
+function resetRenderCache(){ renderCache.lotes = null; renderCache.touros = null; }
+
+function stableKey(rows, fieldA, fieldB){
+  // concatena os valores dos campos relevantes sem usar o índice i
+  var i, a, b, parts = [];
+  for (i=0;i<rows.length;i++){
+    a = trimText(rows[i][fieldA] || rows[i]._srcFile || '');
+    b = trimText(rows[i][fieldB] || '');
+    parts.push(a + '\x00' + b);
+  }
+  parts.sort(); // ordem estável independente de inserção
+  return parts.join('|');
+}
+
+// ─────────────────────────────────────────────
+// DESTROY / CREATE CHARTS
+// ─────────────────────────────────────────────
+function destroyChart(key){
+  if (appState.charts[key]){ appState.charts[key].destroy(); appState.charts[key] = null; }
+}
+function makeChart(key, canvasId, cfg){
+  destroyChart(key);
+  var el = byId(canvasId);
+  if (!el) return;
+  appState.charts[key] = window.Chart?new Chart(el.getContext('2d'), cfg):localGraph(el,cfg);
+}
+
+// ─────────────────────────────────────────────
+// DETECÇÃO DE RETIRO
+// ─────────────────────────────────────────────
+function detectRetiro(lote){
+  var s = upper(lote);
+  if (s.indexOf('RAMALHO') >= 0) return 'Ramalho';
+  if (s.indexOf('DURO II') >= 0 || s.indexOf('DURO 2') >= 0) return 'Duro II';
+  if (s.indexOf('DURO I') >= 0 || (s.indexOf('DURO') >= 0 && s.indexOf('II') < 0 && s.indexOf('2') < 0)) return 'Duro I';
+  if (s.indexOf('CHAO PRETO') >= 0 || s.indexOf('CHÃO PRETO') >= 0) return 'Chão Preto';
+  return trimText(lote) || 'N/D';
+}
+
+function getOrigemPrenhezLabel(item){
+  if (item.origemIATF && item.origemMN) return 'IATF+MN';
+  if (item.origemIATF) return 'IATF';
+  if (item.origemMN) return 'MN';
+  return 'NAO DEFINIDA';
+}
+
+// ─────────────────────────────────────────────
+// CÁLCULOS REPRODUTIVOS
+// ─────────────────────────────────────────────
+function calcRate(rows){
+  var i, dg, totalComDG = 0, totalGest = 0;
+  for (i=0;i<rows.length;i++){
+    dg = dgEfetivo(rows[i]);
+    if (hasDG(dg)){ totalComDG++; if (isDGOne(dg)) totalGest++; }
+  }
+  return { total:rows.length, comDG:totalComDG, gest:totalGest, pct:totalComDG>0?Math.round(totalGest/totalComDG*100):0 };
+}
+
+function calcMatrizesUnicas(iatfRows, mnRows){
+  var mapa = {}, i, id, prop, chave, dg, item;
+  var total=0, comDG=0, gest=0, soIATF=0, soMN=0, ambas=0, lista=[];
+
+  for (i=0;i<iatfRows.length;i++){
+    id = trimText(iatfRows[i][COLUMNS.MATRIZ]);
+    prop = upper(iatfRows[i][COLUMNS.PROP] || iatfRows[i]._srcProp);
+    if (!id) continue;
+    chave = prop+'|'+id;
+    if (!mapa[chave]) mapa[chave]={gest:false,comDG:false,origemIATF:false,origemMN:false,matriz:id,propriedade:prop};
+    dg = dgEfetivo(iatfRows[i]);
+    if (hasDG(dg)){ mapa[chave].comDG=true; if(isDGOne(dg)){mapa[chave].gest=true;mapa[chave].origemIATF=true;} }
+  }
+  for (i=0;i<mnRows.length;i++){
+    id = trimText(mnRows[i][MNCOLS.MATRIZ]);
+    prop = upper(mnRows[i][MNCOLS.PROP] || mnRows[i]._srcProp);
+    if (!id) continue;
+    chave = prop+'|'+id;
+    if (!mapa[chave]) mapa[chave]={gest:false,comDG:false,origemIATF:false,origemMN:false,matriz:id,propriedade:prop};
+    dg = normalizeDG(mnRows[i][MNCOLS.DG]);
+    if (hasDG(dg)){ mapa[chave].comDG=true; if(isDGOne(dg)){mapa[chave].gest=true;mapa[chave].origemMN=true;} }
+  }
+
+  for (chave in mapa){
+    if (mapa.hasOwnProperty(chave)){
+      item=mapa[chave]; total++;
+      if(item.comDG) comDG++;
+      if(item.gest) gest++;
+      if(item.gest&&item.origemIATF&&!item.origemMN) soIATF++;
+      if(item.gest&&item.origemMN&&!item.origemIATF) soMN++;
+      if(item.gest&&item.origemIATF&&item.origemMN) ambas++;
+      item.origemPrenhez=item.gest?getOrigemPrenhezLabel(item):'VAZIA';
+      lista.push(item);
+    }
+  }
+  return {total:total,comDG:comDG,gest:gest,pct:comDG>0?Math.round(gest/comDG*100):0,soIATF:soIATF,soMN:soMN,ambas:ambas,lista:lista};
+}
+
+function enrichPartos(iatfRows, mnRows){
+  var arr=[], i, row, dg, dataIA, parto, desm, dataDG, dias, conc;
+  for (i=0;i<iatfRows.length;i++){
+    row=iatfRows[i]; dg=dgEfetivo(row); dataIA=parseDate(row[COLUMNS.DATAIA]);
+    if(dataIA&&isDGOne(dg)){ parto=addDays(dataIA,290); desm=addDays(parto,240); arr.push({origem:'IATF',matriz:row[COLUMNS.MATRIZ],parto:parto,desm:desm}); }
+  }
+  for (i=0;i<mnRows.length;i++){
+    row=mnRows[i]; dataDG=parseDate(row[MNCOLS.DATADG]); dias=parseInt(row[MNCOLS.DIAS],10);
+    if(dataDG&&dias&&isDGOne(row[MNCOLS.DG])){ conc=addDays(dataDG,-dias); parto=addDays(conc,290); desm=addDays(parto,240); arr.push({origem:'MN',matriz:row[MNCOLS.MATRIZ],parto:parto,desm:desm}); }
+  }
+  return arr;
+}
+
+// ─────────────────────────────────────────────
+// FILTROS
+// ─────────────────────────────────────────────
+function clearOptions(el, firstText){ el.innerHTML=''; el.options[0]=new Option(firstText,''); }
+
+function getUniqueValues(rows, key, isMN){
+  var map={}, i, v, out=[], p;
+  for (i=0;i<rows.length;i++){
+    if (isMN){
+      if (key==='PROP') v=trimText(rows[i][MNCOLS.PROP]||rows[i]._srcProp);
+      else if (key==='ANO') v=trimText(rows[i][MNCOLS.ANO]||rows[i]._srcAno);
+      else v=trimText(rows[i][key]);
+    } else {
+      if (key==='PROP') v=trimText(rows[i][COLUMNS.PROP]||rows[i]._srcProp);
+      else if (key==='ANO') v=trimText(rows[i][COLUMNS.ANO]||rows[i]._srcAno);
+      else v=trimText(rows[i][key]);
+    }
+    if (v) map[v]=true;
+  }
+  for (p in map) if (map.hasOwnProperty(p)) out.push(p);
+  out.sort(); return out;
+}
+
+function fillFilters(){
+  var anos=getUniqueValues(appState.gData,'ANO',false).concat(getUniqueValues(appState.mnData,'ANO',true));
+  var props=getUniqueValues(appState.gData,'PROP',false).concat(getUniqueValues(appState.mnData,'PROP',true));
+  var mapAno={}, mapProp={}, i, v;
+  for (i=0;i<anos.length;i++) mapAno[anos[i]]=true;
+  for (i=0;i<props.length;i++) mapProp[props[i]]=true;
+  clearOptions(byId('fAno'),'Todos os anos');
+  clearOptions(byId('fProp'),'Todas as propriedades');
+  for (v in mapAno) if (mapAno.hasOwnProperty(v)) byId('fAno').options[byId('fAno').options.length]=new Option(v,v);
+  for (v in mapProp) if (mapProp.hasOwnProperty(v)) byId('fProp').options[byId('fProp').options.length]=new Option(v,v);
+}
+
+function applyFilters(){
+  var ano=byId('fAno').value, prop=upper(byId('fProp').value);
+  var cat=upper(byId('fCategoria').value), origem=byId('fOrigem').value;
+  var i, row, propVal, anoVal;
+
+  appState.filteredIATF=[]; appState.filteredMN=[];
+
+  if (origem===''||origem==='IATF'){
+    for (i=0;i<appState.gData.length;i++){
+      row=appState.gData[i];
+      propVal=upper(row[COLUMNS.PROP]||row._srcProp);
+      anoVal=trimText(row[COLUMNS.ANO]||row._srcAno);
+      if (ano&&anoVal!==ano) continue;
+      if (prop&&propVal!==prop) continue;
+      if (cat&&upper(row[COLUMNS.CATEGORIA])!==cat) continue;
+      appState.filteredIATF.push(row);
+    }
+  }
+  if (origem===''||origem==='MN'){
+    for (i=0;i<appState.mnData.length;i++){
+      row=appState.mnData[i];
+      propVal=upper(row[MNCOLS.PROP]||row._srcProp);
+      anoVal=trimText(row[MNCOLS.ANO]||row._srcAno);
+      if (ano&&anoVal!==ano) continue;
+      if (prop&&propVal!==prop) continue;
+      if (cat&&upper(row[MNCOLS.CAT])!==cat) continue;
+      appState.filteredMN.push(row);
+    }
+  }
+
+  resetRenderCache();
+  byId('filterCount').textContent=(appState.filteredIATF.length+appState.filteredMN.length)+' registros ativos';
+  updateEmptyState();
+  renderDashboard();
+  renderPartosPreview();
+  renderCadastrosInfo();
+}
+
+function updateEmptyState(){
+  var empty = appState.gData.length===0 && appState.mnData.length===0;
+  byId('dashEmptyState').style.display = empty ? 'flex' : 'none';
+  byId('dashContent').style.display = empty ? 'none' : 'block';
+}
+
+// ─────────────────────────────────────────────
+// RENDER DASHBOARD
+// ─────────────────────────────────────────────
+function renderDashboard(){
+  var rc=calcRate(appState.filteredIATF);
+  var reb=calcMatrizesUnicas(appState.filteredIATF, appState.filteredMN.concat(appState.mnManual));
+  var allPartos=enrichPartos(appState.filteredIATF, appState.filteredMN.concat(appState.mnManual));
+  var eccArr=[], i, row, cat, retiro, eccMed=0;
+  var catMap={}, catLabels=[], catData=[];
+  var retiroMap={}, rLabels=[], rValues=[];
+  var origem, listHtml='';
+
+  for (i=0;i<appState.filteredIATF.length;i++){
+    row=appState.filteredIATF[i];
+    if (parseFloat(row[COLUMNS.ECC])>0) eccArr.push(parseFloat(row[COLUMNS.ECC]));
+  }
+  if (eccArr.length){ for (i=0;i<eccArr.length;i++) eccMed+=eccArr[i]; eccMed/=eccArr.length; }
+
+  byId('kpiConc').textContent=rc.pct+'%';
+  byId('kpiConcSub').textContent=rc.gest+' prenhas / '+rc.comDG+' com DG';
+  byId('kpiPrenhez').textContent=reb.pct+'%';
+  byId('kpiPrenhezSub').textContent=reb.gest+' gestantes / '+reb.total+' matrizes';
+  byId('kpiMatrizes').textContent=reb.total;
+  byId('kpiIATFs').textContent=appState.filteredIATF.length;
+  byId('kpiECC').textContent=eccMed?eccMed.toFixed(2):'0.00';
+  byId('kpiPartos').textContent=allPartos.length;
+
+  byId('quickArquivos').textContent=appState.files.length;
+  byId('quickMatrizes').textContent=reb.total;
+  byId('quickIATF').textContent=appState.gData.length;
+  byId('quickMN').textContent=appState.mnData.length+appState.mnManual.length;
+  byId('badgeIATF').textContent=appState.gData.length+' IATF';
+  byId('badgeMN').textContent=(appState.mnData.length+appState.mnManual.length)+' MN';
+  byId('badgeStatus').textContent=(appState.gData.length||appState.mnData.length||appState.mnManual.length)?'Base carregada':'Base vazia';
+
+  makeChart('dg','chartDG',{
+    type:'doughnut',
+    data:{labels:['Gestante','Vazia','Sem DG'],datasets:[{data:[rc.gest,rc.comDG-rc.gest,rc.total-rc.comDG],backgroundColor:['#39d353','#ff7b72','#30363d'],borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}}}
+  });
+
+  for (i=0;i<appState.filteredIATF.length;i++){
+    cat=upper(appState.filteredIATF[i][COLUMNS.CATEGORIA]||'N/D');
+    if (!catMap[cat]) catMap[cat]=0;
+    catMap[cat]++;
+  }
+  for (cat in catMap){ if (catMap.hasOwnProperty(cat)){ catLabels.push(cat); catData.push(catMap[cat]); } }
+  makeChart('categoria','chartCategoria',{
+    type:'doughnut',
+    data:{labels:catLabels,datasets:[{data:catData,backgroundColor:['#58a6ff','#f0883e','#39d353','#bc8cff','#d29922'],borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}}}
+  });
+
+  for (i=0;i<appState.filteredIATF.length;i++){
+    retiro=detectRetiro(appState.filteredIATF[i][COLUMNS.LOTE]);
+    if (!retiroMap[retiro]) retiroMap[retiro]=[];
+    retiroMap[retiro].push(appState.filteredIATF[i]);
+  }
+  for (retiro in retiroMap){ if (retiroMap.hasOwnProperty(retiro)){ rLabels.push(retiro); rValues.push(calcRate(retiroMap[retiro]).pct); } }
+  makeChart('retiro','chartRetiro',{
+    type:'bar',
+    data:{labels:rLabels,datasets:[{data:rValues,backgroundColor:'#58a6ff',borderRadius:8,borderSkipped:false}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,ticks:{callback:function(v){return v+'%';}},grid:{color:'rgba(48,54,61,.55)'}},x:{grid:{display:false}}}}
+  });
+
+  origem={soIATF:reb.soIATF,soMN:reb.soMN,ambas:reb.ambas,vazias:(reb.comDG||0)-(reb.gest||0)};
+  makeChart('origemPrenhez','chartOrigemPrenhez',{
+    type:'doughnut',
+    data:{labels:['Só IATF','Só MN','IATF+MN','Vazias'],datasets:[{data:[origem.soIATF,origem.soMN,origem.ambas,origem.vazias],backgroundColor:['#39d353','#58a6ff','#bc8cff','#ff7b72'],borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}}}
+  });
+
+  listHtml='';
+  listHtml+=makeListItem(reb.total,'matrizes únicas','base consolidada');
+  listHtml+=makeListItem(reb.soIATF,'prenhezes só IATF','origem reprodutiva');
+  listHtml+=makeListItem(reb.soMN,'prenhezes só MN','origem reprodutiva');
+  listHtml+=makeListItem(reb.ambas,'prenhezes IATF+MN','coincidência');
+  listHtml+=makeListItem(rc.comDG,'IATFs com DG',rc.pct+'% concepção');
+  listHtml+=makeListItem(allPartos.length,'partos previstos','IATF + MN');
+  listHtml+=makeListItem(appState.filteredMN.length+appState.mnManual.length,'registros MN ativos','filtro aplicado');
+  byId('operationalList').innerHTML=listHtml;
+
+  renderInsights(rc,reb,eccMed);
+  renderLotes();
+  renderTouros();
+  renderProtocolos();
+  renderCategoriaAnalise();
+  renderDispositivo();
+  renderEvolucao();
+  renderMN();
+  renderComparativo();
+}
+
+function makeListItem(value,left,right){
+  return '<div class="list-item"><div><strong>'+value+'</strong><span> '+left+'</span></div><span>'+right+'</span></div>';
+}
+
+// ─────────────────────────────────────────────
+// INSIGHTS
+// ─────────────────────────────────────────────
+function buildInsightCards(tipo, items, pillClass){
+  var out=[], i;
+  for (i=0;i<items.length;i++) out.push('<div class="list-item"><div><strong>'+tipo+'</strong></div><span><span class="pill '+pillClass+'">'+tipo+'</span> '+items[i]+'</span></div>');
+  return out;
+}
+function filterRowsByCategoria(rows,categoria){ var out=[],i; for(i=0;i<rows.length;i++) if(upper(rows[i][COLUMNS.CATEGORIA])===categoria) out.push(rows[i]); return out; }
+function getBestGroup(rows,field,minComDG){ var g={},i,n,item,best=null; for(i=0;i<rows.length;i++){n=trimText(rows[i][field])||'N/D';if(n==='N/D')continue;if(!g[n])g[n]=[];g[n].push(rows[i]);} for(n in g){if(g.hasOwnProperty(n)){item=calcRate(g[n]);if(item.comDG>=minComDG&&(!best||item.pct>best.pct))best={nome:n,pct:item.pct};}} return best; }
+function getWorstGroup(rows,field,minComDG){ var g={},i,n,item,worst=null; for(i=0;i<rows.length;i++){n=trimText(rows[i][field])||'N/D';if(n==='N/D')continue;if(!g[n])g[n]=[];g[n].push(rows[i]);} for(n in g){if(g.hasOwnProperty(n)){item=calcRate(g[n]);if(item.comDG>=minComDG&&(!worst||item.pct<worst.pct))worst={nome:n,pct:item.pct};}} return worst; }
+function getWorstCategory(rows){ var cats=['SOLTEIRA','NULIPARA','PRIMIPARA','MULTIPARA'],i,sub,rc,worst=null; for(i=0;i<cats.length;i++){sub=filterRowsByCategoria(rows,cats[i]);rc=calcRate(sub);if(rc.comDG>=3&&(!worst||rc.pct<worst.pct))worst={nome:cats[i],pct:rc.pct};} return worst; }
+
+function renderInsights(rc,reb,eccMed){
+  var criticos=[],destaques=[],recomendacoes=[],insights=[],html='',i;
+  var topLote,lowLote,topTouro,lowProto,lowCat;
+
+  if (rc.comDG===0){
+    criticos.push('Sem DG disponível no filtro atual — não há base suficiente para análise técnica.');
+  } else {
+    if (rc.pct<40){ criticos.push('Taxa de concepção geral baixa ('+rc.pct+'%).'); recomendacoes.push('Revisar execução do protocolo, qualidade da inseminação e condição corporal do lote.'); }
+    else if (rc.pct>=55) destaques.push('Taxa de concepção geral em nível forte ('+rc.pct+'%).');
+  }
+  if (eccMed>0&&eccMed<2.75){ criticos.push('ECC médio baixo ('+eccMed.toFixed(2)+').'); recomendacoes.push('Melhorar condição corporal antes da próxima rodada de IATF.'); }
+  else if (eccMed>=3.0) destaques.push('ECC médio adequado ('+eccMed.toFixed(2)+').');
+  if (reb.soMN>reb.soIATF&&reb.soMN>0) destaques.push('A Monta Natural tem maior participação que a IATF no filtro atual.');
+  if (reb.ambas>0){ criticos.push('Existem matrizes em IATF e MN como prenhes ('+reb.ambas+').'); recomendacoes.push('Revisar rastreio individual e origem final da prenhez desses animais.'); }
+  topLote=getBestGroup(appState.filteredIATF,COLUMNS.LOTE,3);
+  if (topLote) destaques.push('Melhor lote no recorte: '+topLote.nome+' ('+topLote.pct+'%).');
+  lowLote=getWorstGroup(appState.filteredIATF,COLUMNS.LOTE,3);
+  if (lowLote&&lowLote.pct<rc.pct){ criticos.push('Lote com atenção: '+lowLote.nome+' ('+lowLote.pct+'%).'); recomendacoes.push('Auditar manejo, protocolo e equipe no lote '+lowLote.nome+'.'); }
+  topTouro=getBestGroup(appState.filteredIATF,COLUMNS.TOURO,5);
+  if (topTouro) destaques.push('Touro em destaque: '+topTouro.nome+' ('+topTouro.pct+'% com mínimo técnico).');
+  lowProto=getWorstGroup(appState.filteredIATF,COLUMNS.PROTO,5);
+  if (lowProto&&lowProto.pct<rc.pct){ criticos.push('Protocolo abaixo da média: '+lowProto.nome+' ('+lowProto.pct+'%).'); }
+  lowCat=getWorstCategory(appState.filteredIATF);
+  if (lowCat){ criticos.push('Categoria mais fraca: '+lowCat.nome+' ('+lowCat.pct+'%).'); recomendacoes.push('Revisar manejo, ECC e seleção de protocolo para '+lowCat.nome+'.'); }
+
+  insights=insights.concat(buildInsightCards('Crítico',criticos,'pill-red'));
+  insights=insights.concat(buildInsightCards('Destaque',destaques,'pill-green'));
+  insights=insights.concat(buildInsightCards('Recomendação',recomendacoes,'pill-blue'));
+  if (!insights.length) insights.push('<div class="list-item"><strong>Insight</strong><span>Sem alertas relevantes no filtro atual.</span></div>');
+  for (i=0;i<insights.length;i++) html+=insights[i];
+  byId('insightsList').innerHTML=html;
+}
+
+// ─────────────────────────────────────────────
+// LOTES
+// ─────────────────────────────────────────────
+function renderLotes(){
+  var cacheKey=stableKey(appState.filteredIATF, COLUMNS.LOTE, COLUMNS.MATRIZ);
+  var grupos={}, i, row, lote, stats=[], labels=[], values=[], idx, html='', chartCfg;
+
+  if (renderCache.lotes&&renderCache.lotes.key===cacheKey){
+    byId('tblLotesBody').innerHTML=renderCache.lotes.html;
+    makeChart('lotes','chartLotes',renderCache.lotes.chart);
+    return;
+  }
+  for (i=0;i<appState.filteredIATF.length;i++){
+    row=appState.filteredIATF[i]; lote=trimText(row[COLUMNS.LOTE])||'N/D';
+    if (!grupos[lote]) grupos[lote]=[];
+    grupos[lote].push(row);
+  }
+  for (lote in grupos) if (grupos.hasOwnProperty(lote)) stats.push({lote:lote,retiro:detectRetiro(lote),rc:calcRate(grupos[lote]),rm:calcMatrizesUnicas(grupos[lote],[])});
+  stats.sort(function(a,b){return b.rc.pct-a.rc.pct;});
+  if (!stats.length){ byId('tblLotesBody').innerHTML='<tr><td colspan="7">Sem dados ainda.</td></tr>'; destroyChart('lotes'); return; }
+  for (idx=0;idx<stats.length;idx++){
+    labels.push(stats[idx].lote); values.push(stats[idx].rc.pct);
+    html+='<tr><td>'+stats[idx].lote+'</td><td>'+stats[idx].retiro+'</td><td>'+stats[idx].rm.total+'</td><td>'+stats[idx].rc.total+'</td><td>'+stats[idx].rc.comDG+'</td><td><span class="pill pill-green">'+stats[idx].rc.pct+'%</span></td><td><span class="pill pill-blue">'+stats[idx].rm.pct+'%</span></td></tr>';
+  }
+  chartCfg={type:'bar',data:{labels:labels,datasets:[{data:values,backgroundColor:'#39d353',borderRadius:8,borderSkipped:false}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{x:{min:0,max:100,ticks:{callback:function(v){return v+'%';}},grid:{color:'rgba(48,54,61,.55)'}},y:{grid:{display:false}}}}};
+  byId('tblLotesBody').innerHTML=html;
+  makeChart('lotes','chartLotes',chartCfg);
+  renderCache.lotes={key:cacheKey,html:html,chart:chartCfg};
+}
+
+// ─────────────────────────────────────────────
+// TOUROS
+// ─────────────────────────────────────────────
+function renderTouros(){
+  var cacheKey=stableKey(appState.filteredIATF, COLUMNS.TOURO, COLUMNS.MATRIZ);
+  var grupos={}, i, row, touro, stats=[], labels=[], values=[], idx, html='', chartCfg;
+
+  if (renderCache.touros&&renderCache.touros.key===cacheKey){
+    byId('tblTourosBody').innerHTML=renderCache.touros.html;
+    makeChart('touros','chartTouros',renderCache.touros.chart);
+    return;
+  }
+  for (i=0;i<appState.filteredIATF.length;i++){
+    row=appState.filteredIATF[i]; touro=trimText(row[COLUMNS.TOURO])||'N/D';
+    if (!grupos[touro]) grupos[touro]=[]; grupos[touro].push(row);
+  }
+  for (touro in grupos) if (grupos.hasOwnProperty(touro)&&touro!=='N/D') stats.push({touro:touro,rc:calcRate(grupos[touro]),rm:calcMatrizesUnicas(grupos[touro],[])});
+  stats.sort(function(a,b){return b.rc.pct-a.rc.pct;});
+  if (!stats.length){ byId('tblTourosBody').innerHTML='<tr><td colspan="7">Sem dados ainda.</td></tr>'; destroyChart('touros'); return; }
+  for (idx=0;idx<stats.length;idx++){
+    if (idx<12){ labels.push(stats[idx].touro); values.push(stats[idx].rc.pct); }
+    html+='<tr><td>'+(idx+1)+'</td><td>'+stats[idx].touro+'</td><td>'+stats[idx].rm.total+'</td><td>'+stats[idx].rc.total+'</td><td>'+stats[idx].rc.comDG+'</td><td><span class="pill pill-green">'+stats[idx].rc.pct+'%</span></td><td><span class="pill pill-blue">'+stats[idx].rm.pct+'%</span></td></tr>';
+  }
+  chartCfg={type:'bar',data:{labels:labels,datasets:[{data:values,backgroundColor:'#58a6ff',borderRadius:8,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,ticks:{callback:function(v){return v+'%';}},grid:{color:'rgba(48,54,61,.55)'}},x:{grid:{display:false}}}}};
+  byId('tblTourosBody').innerHTML=html;
+  makeChart('touros','chartTouros',chartCfg);
+  renderCache.touros={key:cacheKey,html:html,chart:chartCfg};
+}
+
+// ─────────────────────────────────────────────
+// PROTOCOLOS
+// ─────────────────────────────────────────────
+function renderProtocolos(){
+  var grupos={},i,row,chave,stats=[],labels=[],rates=[],vols=[],html='';
+  for (i=0;i<appState.filteredIATF.length;i++){
+    row=appState.filteredIATF[i]; chave=trimText(row[COLUMNS.PROTO])||'N/D';
+    if(!grupos[chave])grupos[chave]=[];grupos[chave].push(row);
+  }
+  for (chave in grupos) if(grupos.hasOwnProperty(chave)) stats.push({chave:chave,rc:calcRate(grupos[chave])});
+  stats.sort(function(a,b){return b.rc.pct-a.rc.pct;});
+  if (!stats.length){ byId('tblProtocolosBody').innerHTML='<tr><td colspan="5">Sem dados ainda.</td></tr>'; destroyChart('protocolos'); destroyChart('protocolosVol'); return; }
+  for (i=0;i<stats.length;i++){
+    labels.push(stats[i].chave); rates.push(stats[i].rc.pct); vols.push(stats[i].rc.total);
+    html+='<tr><td>'+stats[i].chave+'</td><td>'+stats[i].rc.total+'</td><td>'+stats[i].rc.comDG+'</td><td>'+stats[i].rc.gest+'</td><td><span class="pill pill-purple">'+stats[i].rc.pct+'%</span></td></tr>';
+  }
+  byId('tblProtocolosBody').innerHTML=html;
+  makeChart('protocolos','chartProtocolos',{type:'bar',data:{labels:labels,datasets:[{data:rates,backgroundColor:'#bc8cff',borderRadius:8,borderSkipped:false}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{x:{min:0,max:100,ticks:{callback:function(v){return v+'%';}},grid:{color:'rgba(48,54,61,.55)'}},y:{grid:{display:false}}}}});
+  makeChart('protocolosVol','chartProtocolosVol',{type:'bar',data:{labels:labels,datasets:[{data:vols,backgroundColor:'#58a6ff',borderRadius:8,borderSkipped:false}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{x:{grid:{color:'rgba(48,54,61,.55)'}},y:{grid:{display:false}}}}});
+}
+
+// ─────────────────────────────────────────────
+// CATEGORIA
+// ─────────────────────────────────────────────
+function renderCategoriaAnalise(){
+  var categorias=['SOLTEIRA','NULIPARA','PRIMIPARA','MULTIPARA'],labels=[],rates=[],eccs=[],i,cat,sub,rc,sum,n,v,j;
+  for (i=0;i<categorias.length;i++){
+    cat=categorias[i]; sub=filterRowsByCategoria(appState.filteredIATF,cat);
+    if (sub.length){ labels.push(cat); rc=calcRate(sub); rates.push(rc.pct); sum=0;n=0;
+      for (j=0;j<sub.length;j++){v=parseFloat(sub[j][COLUMNS.ECC]);if(v>0){sum+=v;n++;}}
+      eccs.push(n>0?(sum/n):0);
+    }
+  }
+  if (!labels.length){ destroyChart('categoriaPct'); destroyChart('categoriaECC'); return; }
+  makeChart('categoriaPct','chartCategoriaPct',{type:'bar',data:{labels:labels,datasets:[{data:rates,backgroundColor:['#d29922','#58a6ff','#f0883e','#39d353'],borderRadius:8,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,ticks:{callback:function(v){return v+'%';}},grid:{color:'rgba(48,54,61,.55)'}},x:{grid:{display:false}}}}});
+  makeChart('categoriaECC','chartCategoriaECC',{type:'bar',data:{labels:labels,datasets:[{data:eccs,backgroundColor:['#d29922','#58a6ff','#f0883e','#39d353'],borderRadius:8,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:5,grid:{color:'rgba(48,54,61,.55)'}},x:{grid:{display:false}}}}});
+}
+
+// ─────────────────────────────────────────────
+// DISPOSITIVO
+// ─────────────────────────────────────────────
+function renderDispositivo(){
+  var ordem=['NOVO','MONODOSE','USADO1X','USADO2X','USADO3X'],grupos={},i,row,uso,stats=[],labels=[],rates=[],html='';
+  for (i=0;i<appState.filteredIATF.length;i++){
+    row=appState.filteredIATF[i]; uso=trimText(row[COLUMNS.DISP])||'N/D';
+    if(!grupos[uso])grupos[uso]=[]; grupos[uso].push(row);
+  }
+  for (i=0;i<ordem.length;i++){ uso=ordem[i]; if(grupos[uso]) stats.push({uso:uso,rc:calcRate(grupos[uso])}); }
+  if (grupos['N/D']) stats.push({uso:'N/D',rc:calcRate(grupos['N/D'])});
+  if (!stats.length){ byId('tblDispositivoBody').innerHTML='<tr><td colspan="5">Sem dados ainda.</td></tr>'; destroyChart('dispositivoUso'); return; }
+  for (i=0;i<stats.length;i++){
+    labels.push(stats[i].uso); rates.push(stats[i].rc.pct);
+    html+='<tr><td>'+stats[i].uso+'</td><td>'+stats[i].rc.total+'</td><td>'+stats[i].rc.comDG+'</td><td>'+stats[i].rc.gest+'</td><td><span class="pill pill-orange">'+stats[i].rc.pct+'%</span></td></tr>';
+  }
+  byId('tblDispositivoBody').innerHTML=html;
+  makeChart('dispositivoUso','chartDispositivoUso',{type:'bar',data:{labels:labels,datasets:[{data:rates,backgroundColor:'#f0883e',borderRadius:8,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,ticks:{callback:function(v){return v+'%';}},grid:{color:'rgba(48,54,61,.55)'}},x:{grid:{display:false}}}}});
+}
+
+// ─────────────────────────────────────────────
+// EVOLUÇÃO
+// ─────────────────────────────────────────────
+function renderEvolucao(){
+  var ordem=['IATF1','IATF2','IATF3'],grupos={},i,row,chave,labels=[],rates=[],vols=[];
+  for (i=0;i<appState.filteredIATF.length;i++){
+    row=appState.filteredIATF[i]; chave=trimText(row[COLUMNS.IATF])||'N/D';
+    if(!grupos[chave])grupos[chave]=[]; grupos[chave].push(row);
+  }
+  for (i=0;i<ordem.length;i++){ chave=ordem[i]; if(grupos[chave]){labels.push(chave);rates.push(calcRate(grupos[chave]).pct);vols.push(grupos[chave].length);} }
+  if (grupos['N/D']){labels.push('N/D');rates.push(calcRate(grupos['N/D']).pct);vols.push(grupos['N/D'].length);}
+  if (!labels.length){ destroyChart('evolucao'); destroyChart('evolucaoVol'); return; }
+  makeChart('evolucao','chartEvolucao',{type:'line',data:{labels:labels,datasets:[{data:rates,borderColor:'#39d353',backgroundColor:'rgba(57,211,83,.12)',fill:true,tension:.25,pointBackgroundColor:'#39d353',pointRadius:5}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,ticks:{callback:function(v){return v+'%';}},grid:{color:'rgba(48,54,61,.55)'}},x:{grid:{display:false}}}}});
+  makeChart('evolucaoVol','chartEvolucaoVol',{type:'bar',data:{labels:labels,datasets:[{data:vols,backgroundColor:'#58a6ff',borderRadius:8,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{grid:{color:'rgba(48,54,61,.55)'}},x:{grid:{display:false}}}}});
+}
+
+// ─────────────────────────────────────────────
+// PARTOS
+// ─────────────────────────────────────────────
+function reorderValues(labels,map){ var arr=[],i; for(i=0;i<labels.length;i++) arr.push(map[labels[i]]); return arr; }
+
+function renderPartosPreview(){
+  var partos=enrichPartos(appState.filteredIATF, appState.filteredMN.concat(appState.mnManual));
+  var i,html='',listHtml='',mesMap={},labels=[],values=[],m;
+  partos.sort(function(a,b){ if(!a.parto||!b.parto) return 0; return a.parto.getTime()-b.parto.getTime(); });
+  for (i=0;i<partos.length;i++){
+    m=partos[i].parto.getFullYear()+'-'+pad2(partos[i].parto.getMonth()+1);
+    if(!mesMap[m]) mesMap[m]=0; mesMap[m]++;
+  }
+  for (m in mesMap) if(mesMap.hasOwnProperty(m)) labels.push(m);
+  labels.sort(); values=reorderValues(labels,mesMap);
+  if (!partos.length){ byId('partosTablePreview').innerHTML='<tr><td colspan="4">Sem dados ainda.</td></tr>'; byId('partosSummary').innerHTML='<div class="list-item"><strong>Sem dados</strong><span>Nenhum parto calculado ainda.</span></div>'; destroyChart('partos'); return; }
+  makeChart('partos','chartPartos',{type:'bar',data:{labels:labels,datasets:[{data:values,backgroundColor:'#39d353',borderRadius:8,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{grid:{color:'rgba(48,54,61,.55)'}},x:{grid:{display:false}}}}});
+  for (i=0;i<partos.length&&i<8;i++) html+='<tr><td><span class="pill '+(partos[i].origem==='MN'?'pill-blue':'pill-green')+'">'+partos[i].origem+'</span></td><td>'+partos[i].matriz+'</td><td>'+fmtDate(partos[i].parto)+'</td><td>'+fmtDate(partos[i].desm)+'</td></tr>';
+  byId('partosTablePreview').innerHTML=html;
+  listHtml+=makeListItem(partos.length,'total previsto','partos calculados');
+  listHtml+=makeListItem(fmtDate(partos[0].parto),'primeira previsão','faixa inicial');
+  listHtml+=makeListItem(fmtDate(partos[partos.length-1].parto),'última previsão','faixa final');
+  byId('partosSummary').innerHTML=listHtml;
+}
+
+// ─────────────────────────────────────────────
+// MN
+// ─────────────────────────────────────────────
+function countMNGestantes(rows){ var i,n=0; for(i=0;i<rows.length;i++) if(isDGOne(rows[i][MNCOLS.DG]))n++; return n; }
+
+function renderMN(){
+  var allMN=appState.filteredMN.concat(appState.mnManual);
+  var partos=enrichPartos([],allMN);
+  var mapa={},key,unicas=0,i,row,html='',mesMap={},labels=[],values=[],mes,dataDG,dias,conc,parto,desm;
+  for (i=0;i<allMN.length;i++){
+    key=upper(allMN[i][MNCOLS.PROP]||allMN[i]._srcProp)+'|'+trimText(allMN[i][MNCOLS.MATRIZ]);
+    if(trimText(allMN[i][MNCOLS.MATRIZ]))mapa[key]=true;
+  }
+  for (key in mapa) if(mapa.hasOwnProperty(key)) unicas++;
+  byId('mnResumoTotal').textContent=allMN.length;
+  byId('mnResumoGest').textContent=countMNGestantes(allMN);
+  byId('mnResumoPartos').textContent=partos.length;
+  byId('mnResumoMatrizes').textContent=unicas;
+  for (i=0;i<partos.length;i++){
+    mes=partos[i].parto.getFullYear()+'-'+pad2(partos[i].parto.getMonth()+1);
+    if(!mesMap[mes])mesMap[mes]=0; mesMap[mes]++;
+  }
+  for (mes in mesMap) if(mesMap.hasOwnProperty(mes)) labels.push(mes);
+  labels.sort(); values=reorderValues(labels,mesMap);
+  if (labels.length) makeChart('mn','chartMN',{type:'bar',data:{labels:labels,datasets:[{data:values,backgroundColor:'#58a6ff',borderRadius:8,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{grid:{color:'rgba(48,54,61,.55)'}},x:{grid:{display:false}}}}});
+  else destroyChart('mn');
+  if (!allMN.length){ byId('tblMNBody').innerHTML='<tr><td colspan="7">Sem dados ainda.</td></tr>'; return; }
+  for (i=0;i<allMN.length;i++){
+    row=allMN[i]; dataDG=parseDate(row[MNCOLS.DATADG]); dias=parseInt(row[MNCOLS.DIAS],10);
+    conc=dataDG&&dias?addDays(dataDG,-dias):null; parto=conc?addDays(conc,290):null; desm=parto?addDays(parto,240):null;
+    html+='<tr><td>'+(row[MNCOLS.MATRIZ]||'—')+'</td><td>'+(row[MNCOLS.LOTE]||'—')+'</td><td>'+(row[MNCOLS.TOURO]||'—')+'</td><td>'+(row[MNCOLS.DATADG]||'—')+'</td><td>'+(row[MNCOLS.DIAS]||'—')+'</td><td>'+fmtDate(parto)+'</td><td>'+fmtDate(desm)+'</td></tr>';
+  }
+  byId('tblMNBody').innerHTML=html;
+}
+
+// ─────────────────────────────────────────────
+// COMPARATIVO
+// ─────────────────────────────────────────────
+function filterIATFByAno(rows,ano){ var out=[],i; for(i=0;i<rows.length;i++) if(trimText(rows[i][COLUMNS.ANO]||rows[i]._srcAno)===ano) out.push(rows[i]); return out; }
+function filterMNByAno(rows,ano){ var out=[],i; for(i=0;i<rows.length;i++) if(trimText(rows[i][MNCOLS.ANO]||rows[i]._srcAno)===ano) out.push(rows[i]); return out; }
+
+function renderComparativo(){
+  var anosMap={},anos=[],ano,i,idx,rowsAno,mnAno,rc,reb,stats=[],html='';
+  for (i=0;i<appState.gData.length;i++){
+    ano=trimText(appState.gData[i][COLUMNS.ANO]||appState.gData[i]._srcAno);
+    if(ano) anosMap[ano]=true;
+  }
+  for (ano in anosMap) if(anosMap.hasOwnProperty(ano)) anos.push(ano);
+  anos.sort();
+  if (anos.length<2){ byId('tblComparativoBody').innerHTML='<tr><td colspan="5">Carregue 2 ou mais anos para comparar.</td></tr>'; destroyChart('compConc'); destroyChart('compPrenhez'); return; }
+  for (idx=0;idx<anos.length;idx++){
+    rowsAno=filterIATFByAno(appState.gData,anos[idx]);
+    mnAno=filterMNByAno(appState.mnData,anos[idx]);
+    rc=calcRate(rowsAno); reb=calcMatrizesUnicas(rowsAno,mnAno);
+    stats.push({ano:anos[idx],rc:rc,reb:reb});
+  }
+  var labels=stats.map(function(s){return s.ano;});
+  var concPct=stats.map(function(s){return s.rc.pct;});
+  var prePct=stats.map(function(s){return s.reb.pct;});
+  makeChart('compConc','chartCompConc',{type:'bar',data:{labels:labels,datasets:[{data:concPct,backgroundColor:'#39d353',borderRadius:8,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,ticks:{callback:function(v){return v+'%';}},grid:{color:'rgba(48,54,61,.55)'}},x:{grid:{display:false}}}}});
+  makeChart('compPrenhez','chartCompPrenhez',{type:'bar',data:{labels:labels,datasets:[{data:prePct,backgroundColor:'#58a6ff',borderRadius:8,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,ticks:{callback:function(v){return v+'%';}},grid:{color:'rgba(48,54,61,.55)'}},x:{grid:{display:false}}}}});
+  for (idx=0;idx<stats.length;idx++) html+='<tr><td>'+stats[idx].ano+'</td><td>'+stats[idx].rc.total+'</td><td>'+stats[idx].reb.total+'</td><td><span class="pill pill-green">'+stats[idx].rc.pct+'%</span></td><td><span class="pill pill-blue">'+stats[idx].reb.pct+'%</span></td></tr>';
+  byId('tblComparativoBody').innerHTML=html;
+}
+
+// ─────────────────────────────────────────────
+// CADASTROS
+// ─────────────────────────────────────────────
+function renderCadastrosInfo(){
+  byId('cadFiles').textContent=appState.files.length;
+  byId('cadIATF').textContent=appState.gData.length;
+  byId('cadMN').textContent=appState.mnData.length+appState.mnManual.length;
+  byId('cadLanc').textContent=appState.lancamentos.length;
+  byId('cadPersist').textContent=persistenceOK?'localStorage':'sessão (sem persistência)';
+}
+
+// ─────────────────────────────────────────────
+// LANÇAMENTO — FIX #4 (validação completa)
+// ─────────────────────────────────────────────
+function highlightField(id, valid){
+  var el=byId(id);
+  if (!el) return;
+  el.classList.toggle('invalid', !valid);
+}
+
+function validarLancamentoIATF(){
+  var ano=trimText(byId('lcAno').value);
+  var prop=trimText(byId('lcProp').value);
+  var lote=trimText(byId('lcLote').value);
+  var matriz=trimText(byId('lcMatriz').value);
+  var dg=byId('lcDG').value;
+  var ecc=trimText(byId('lcECC').value);
+  var dataIA=trimText(byId('lcDataIA').value);
+  var erros=[];
+
+  highlightField('lcAno', !!ano);
+  highlightField('lcProp', !!prop);
+  highlightField('lcLote', !!lote);
+  highlightField('lcMatriz', !!matriz);
+
+  if (!ano) erros.push('Ano');
+  if (!prop) erros.push('Propriedade');
+  if (!lote) erros.push('Lote');
+  if (!matriz) erros.push('Matriz');
+  if (erros.length) return 'Campos obrigatórios: '+erros.join(', ')+'.';
+
+  if (!(dg==='1'||dg==='0'||dg==='SDG')) return 'DG inválido.';
+  if (ecc!==''){
+    var eccN=parseFloat(ecc);
+    if (isNaN(eccN)||eccN<1||eccN>5) return 'ECC deve estar entre 1,00 e 5,00.';
+  }
+  if (dataIA!==''&&!parseDate(dataIA)) return 'Data IA inválida.';
+  return '';
+}
+
+function addLancamentoManual(){
+  var erro=validarLancamentoIATF();
+  if (erro){ showToast(erro,'error'); return; }
+  appState.lancamentos.push({
+    _rowId:makeUid('LAN'),
+    ano:trimText(byId('lcAno').value),
+    propriedade:upper(byId('lcProp').value),
+    lote:upper(byId('lcLote').value),
+    matriz:trimText(byId('lcMatriz').value),
+    categoria:byId('lcCategoria').value,
+    ecc:trimText(byId('lcECC').value),
+    dataIA:trimText(byId('lcDataIA').value),
+    touro:upper(byId('lcTouro').value),
+    dg:byId('lcDG').value,
+    inseminador:upper(byId('lcInseminador').value)
+  });
+  byId('lcMatriz').value=''; byId('lcECC').value=''; byId('lcTouro').value=''; byId('lcDG').value='1';
+  ['lcMatriz','lcECC','lcLote','lcProp','lcAno'].forEach(function(id){highlightField(id,true);});
+  renderLancamentos(); saveState();
+  byId('lcMatriz').focus();
+}
+
+function addLancamentoRapido(dg){ byId('lcDG').value=dg; addLancamentoManual(); }
+
+function fillDemoLancamento(){
+  byId('lcAno').value='2026'; byId('lcProp').value='CHAO PRETO'; byId('lcLote').value='LOTE TESTE 01';
+  byId('lcMatriz').value='1001'; byId('lcCategoria').value='MULTIPARA';
+  byId('lcECC').value='3.00'; byId('lcTouro').value='BOEING'; byId('lcDG').value='1'; byId('lcInseminador').value='TOMAZ';
+}
+
+function renderLancamentos(){
+  var tbody=byId('launchTableBody'),i,row,html='',gest=0,vaz=0,sdg=0,comdg;
+  if (!appState.lancamentos.length){
+    tbody.innerHTML='<tr><td colspan="10">Nenhum lançamento ainda.</td></tr>';
+    byId('launchGest').textContent='0'; byId('launchVaz').textContent='0';
+    byId('launchSDG').textContent='0'; byId('launchTax').textContent='0%';
+    renderCadastrosInfo(); return;
+  }
+  for (i=0;i<appState.lancamentos.length;i++){
+    row=appState.lancamentos[i];
+    if (row.dg==='1') gest++;
+    else if (row.dg==='0') vaz++;
+    else sdg++;
+    html+='<tr><td>'+row.ano+'</td><td>'+row.propriedade+'</td><td>'+row.lote+'</td><td>'+row.matriz+'</td><td>'+row.categoria+'</td><td>'+(row.ecc||'—')+'</td><td>'+(row.dataIA||'—')+'</td><td>'+(row.touro||'—')+'</td><td><span class="pill '+(row.dg==='1'?'pill-green':row.dg==='0'?'pill-red':'pill-orange')+'">'+row.dg+'</span></td><td><button class="ah-btn edit" data-source="lancamentos" data-index="'+i+'" data-matriz="'+row.matriz+'">Editar</button></td></tr>';
+  }
+  tbody.innerHTML=html; comdg=gest+vaz;
+  byId('launchGest').textContent=String(gest); byId('launchVaz').textContent=String(vaz);
+  byId('launchSDG').textContent=String(sdg);
+  byId('launchTax').textContent=comdg>0?Math.round(gest/comdg*100)+'%':'0%';
+  renderCadastrosInfo();
+}
+
+// ─────────────────────────────────────────────
+// MN MANUAL
+// ─────────────────────────────────────────────
+function validarLancamentoMN(){
+  var matriz=trimText(byId('mnMatriz').value), dataDG=trimText(byId('mnDataDG').value), dias=trimText(byId('mnDias').value);
+  if (!matriz) return 'Preencha o número da matriz na MN.';
+  if (!dataDG) return 'Preencha a Data DG.';
+  if (!parseDate(dataDG)) return 'Data DG inválida.';
+  if (!dias) return 'Preencha os dias de gestação.';
+  dias=parseInt(dias,10);
+  if (isNaN(dias)||dias<1||dias>289) return 'Dias de gestação deve ficar entre 1 e 289.';
+  return '';
+}
+
+function calcMNManualPreview(){
+  var erro=validarLancamentoMN(),html='';
+  if (erro){ byId('mnCalcResult').innerHTML='<div class="list-item"><strong>Aviso</strong><span>'+erro+'</span></div>'; return null; }
+  var dataDG=byId('mnDataDG').value, dias=parseInt(byId('mnDias').value,10);
+  var d=new Date(dataDG+'T12:00:00'), conc=addDays(d,-dias), parto=addDays(conc,290), desm=addDays(parto,240);
+  html+='<div class="list-item"><strong>Concepção</strong><span>'+fmtDate(conc)+'</span></div>';
+  html+='<div class="list-item"><strong>Parto previsto</strong><span>'+fmtDate(parto)+'</span></div>';
+  html+='<div class="list-item"><strong>Desmama prevista</strong><span>'+fmtDate(desm)+'</span></div>';
+  byId('mnCalcResult').innerHTML=html;
+  return {conc:conc,parto:parto,desm:desm};
+}
+
+function addMNManual(){
+  var calc=calcMNManualPreview();
+  if (!calc) return;
+  appState.mnManual.push({
+    _rowId:makeUid('MNM'),
+    _srcProp:'',_srcAno:'',_srcFile:'MANUAL',
+    'Nº MATRIZ':trimText(byId('mnMatriz').value),
+    'LOTE':upper(byId('mnLote').value),
+    'TOURO MN':upper(byId('mnTouro').value),
+    'CATEGORIA':byId('mnCategoria').value,
+    'DATA DG':byId('mnDataDG').value,
+    'DIAS GESTACAO NO DG':trimText(byId('mnDias').value),
+    'DG':'1'
+  });
+  byId('mnMatriz').value=''; byId('mnLote').value=''; byId('mnTouro').value='';
+  byId('mnDataDG').value=''; byId('mnDias').value='';
+  renderMN(); renderDashboard(); renderPartosPreview(); saveState();
+  showToast('Registro MN adicionado.','success');
+  byId('mnMatriz').focus();
+}
+
+// ─────────────────────────────────────────────
+// EXPORT CSV
+// ─────────────────────────────────────────────
+function exportLancamentosCSV(){
+  if (!appState.lancamentos.length){ showToast('Nenhum lançamento para exportar.','warn'); return; }
+  var lines=['ANO;PROPRIEDADE;LOTE;MATRIZ;CATEGORIA;ECC;DATA_IA;TOURO;DG;INSEMINADOR'],i,r;
+  for (i=0;i<appState.lancamentos.length;i++){
+    r=appState.lancamentos[i];
+    lines.push([r.ano,r.propriedade,r.lote,r.matriz,r.categoria,r.ecc,r.dataIA,r.touro,r.dg,r.inseminador].join(';'));
+  }
+  var csv=lines.join('\n'), blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  var url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url; a.download='reprogen_lancamentos.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+  showToast('CSV exportado com '+appState.lancamentos.length+' registros.','success');
+}
+
+// ─────────────────────────────────────────────
+// NORMALIZAÇÃO
+// ─────────────────────────────────────────────
+function normalizeIATFRow(obj, fileName){
+  // ANO fallback — FIX #6
+  obj[COLUMNS.ANO] = extractAnoFallback(obj[COLUMNS.ANO], obj[COLUMNS.DATAIA], fileName);
+  obj[COLUMNS.CATEGORIA]=normalizeCategoria(obj[COLUMNS.CATEGORIA]);
+  obj[COLUMNS.DG30]=normalizeDG(obj[COLUMNS.DG30]);
+  obj[COLUMNS.DGFINAL]=normalizeDG(obj[COLUMNS.DGFINAL]);
+  obj[COLUMNS.DISP]=upper(obj[COLUMNS.DISP]);
+  obj[COLUMNS.PROP]=upper(obj[COLUMNS.PROP]);
+  obj[COLUMNS.LOTE]=upper(obj[COLUMNS.LOTE]);
+  obj[COLUMNS.TOURO]=upper(obj[COLUMNS.TOURO]);
+  obj[COLUMNS.INSEMINADOR]=upper(obj[COLUMNS.INSEMINADOR]);
+  return obj;
+}
+function normalizeMNRow(obj, fileName){
+  obj[MNCOLS.ANO] = extractAnoFallback(obj[MNCOLS.ANO], obj[MNCOLS.DATADG], fileName);
+  obj[MNCOLS.CAT]=normalizeCategoria(obj[MNCOLS.CAT]);
+  obj[MNCOLS.DG]=normalizeDG(obj[MNCOLS.DG]);
+  obj[MNCOLS.PROP]=upper(obj[MNCOLS.PROP]);
+  obj[MNCOLS.LOTE]=upper(obj[MNCOLS.LOTE]);
+  obj[MNCOLS.TOURO]=upper(obj[MNCOLS.TOURO]);
+  return obj;
+}
+
+// ─────────────────────────────────────────────
+// PARSE — FIX #1: retorna {rows, error, sheetUsed}
+// ─────────────────────────────────────────────
+function findHeaderRow(raw, firstValue){
+  var i;
+  for (i=0;i<raw.length&&i<20;i++) if(upper(raw[i][0])===upper(firstValue)) return i;
+  return -1;
+}
+function findMNHeaderRow(raw){
+  var i, rowText;
+  for (i=0;i<raw.length&&i<20;i++){
+    rowText=upper(raw[i].join(' | '));
+    if(rowText.indexOf('DATA DG')>=0||rowText.indexOf('TOURO MN')>=0||rowText.indexOf('DIAS GESTACAO NO DG')>=0) return i;
+  }
+  return -1;
+}
+function skipSheet(name){
+  var i;
+  for (i=0;i<SKIP_SHEETS.length;i++) if(name===SKIP_SHEETS[i]) return true;
+  return false;
+}
+
+function parseConceptSheet(workbook, fileName){
+  var names=workbook.SheetNames, i, name, upperName, sh, raw, rowIndex, hdrs, rows=[], r, obj, j;
+
+  // Primeiro: aba que começa com CONCEPT
+  for (i=0;i<names.length;i++){
+    name=names[i]; upperName=upper(name);
+    if (upperName.indexOf('CONCEPT')===0){
+      sh=workbook.Sheets[name];
+      raw=XLSX.utils.sheet_to_json(sh,{header:1,defval:'',raw:false});
+      rowIndex=findHeaderRow(raw,'ANO');
+      if (rowIndex<0) continue; // aba existe mas sem header válido
+      hdrs=raw[rowIndex];
+      for (r=rowIndex+1;r<raw.length;r++){
+        obj={};
+        for (j=0;j<hdrs.length;j++) obj[String(hdrs[j]||'').replace(/^\s+|\s+$/g,'')]=raw[r][j]!==undefined?raw[r][j]:'';
+        if (trimText(obj[COLUMNS.LOTE])||trimText(obj[COLUMNS.MATRIZ])){
+          obj._srcFile=fileName; obj._srcAno=trimText(obj[COLUMNS.ANO]); obj._srcProp=trimText(obj[COLUMNS.PROP]);
+          rows.push(normalizeIATFRow(obj, fileName));
+        }
+      }
+      if (rows.length) return {rows:rows, sheetUsed:name, error:null};
+    }
+  }
+
+  // Fallback: qualquer aba não ignorada com coluna ANO
+  for (i=0;i<names.length;i++){
+    name=names[i]; upperName=upper(name);
+    if (skipSheet(upperName)) continue;
+    sh=workbook.Sheets[name];
+    raw=XLSX.utils.sheet_to_json(sh,{header:1,defval:'',raw:false});
+    rowIndex=findHeaderRow(raw,'ANO');
+    if (rowIndex<0) continue;
+    hdrs=raw[rowIndex]; rows=[];
+    for (r=rowIndex+1;r<raw.length;r++){
+      obj={};
+      for (j=0;j<hdrs.length;j++) obj[String(hdrs[j]||'').replace(/^\s+|\s+$/g,'')]=raw[r][j]!==undefined?raw[r][j]:'';
+      if (trimText(obj[COLUMNS.LOTE])||trimText(obj[COLUMNS.MATRIZ])){
+        obj._srcFile=fileName; obj._srcAno=trimText(obj[COLUMNS.ANO]); obj._srcProp=trimText(obj[COLUMNS.PROP]);
+        rows.push(normalizeIATFRow(obj, fileName));
+      }
+    }
+    if (rows.length) return {rows:rows, sheetUsed:name, error:null};
+  }
+
+  return {rows:[], sheetUsed:null, error:'Nenhuma aba com formato ConceptPlus encontrada em "'+fileName+'".'};
+}
+
+function parseMNSheet(workbook, fileName){
+  var names=workbook.SheetNames, i, name, upperName, sh, raw, rowIndex, hdrs, rows=[], r, obj, j;
+  for (i=0;i<names.length;i++){
+    name=names[i]; upperName=upper(name);
+    if (upperName==='MN'){
+      sh=workbook.Sheets[name];
+      raw=XLSX.utils.sheet_to_json(sh,{header:1,defval:'',raw:false});
+      rowIndex=findMNHeaderRow(raw);
+      if (rowIndex<0) return {rows:[], error:'Aba MN encontrada mas sem cabeçalho válido em "'+fileName+'".'};
+      hdrs=raw[rowIndex];
+      for (r=rowIndex+1;r<raw.length;r++){
+        obj={};
+        for (j=0;j<hdrs.length;j++) obj[String(hdrs[j]||'').replace(/^\s+|\s+$/g,'')]=raw[r][j]!==undefined?raw[r][j]:'';
+        if (trimText(obj[MNCOLS.DATADG])||trimText(obj[MNCOLS.MATRIZ])){
+          obj._srcFile=fileName; obj._srcAno=trimText(obj[MNCOLS.ANO]); obj._srcProp=trimText(obj[MNCOLS.PROP]);
+          rows.push(normalizeMNRow(obj, fileName));
+        }
+      }
+      return {rows:rows, error:null};
+    }
+  }
+  return {rows:[], error:null}; // sem aba MN — não é erro, é normal
+}
+
+// ─────────────────────────────────────────────
+// IMPORT LOG (card no hero)
+// ─────────────────────────────────────────────
+function addImportLogEntry(msg, cls){
+  var log=byId('importLog');
+  var el=document.createElement('div');
+  el.className='import-entry '+cls;
+  el.textContent=msg;
+  log.appendChild(el);
+  // manter no máximo 6 entradas
+  while (log.children.length>6) log.removeChild(log.firstChild);
+}
+
+// ─────────────────────────────────────────────
+// READ FILES — FIX #2 (loading) + FIX #1 (feedback)
+// ─────────────────────────────────────────────
+function readFiles(fileList, mode){
+  var i;
+  for (i=0;i<fileList.length;i++) readSingleFile(fileList[i], mode);
+  // reset input para permitir reabrir o mesmo arquivo
+  byId('fileIATF').value='';
+  byId('fileMN').value='';
+}
+
+function readSingleFile(file, mode){
+  showLoading('Lendo '+file.name+'...');
+  var reader=new FileReader();
+  reader.onload=function(ev){
+    var wb, resultIATF, resultMN, msgs=[];
+    try {
+      wb=XLSX.read(ev.target.result,{type:'array',cellDates:true});
+    } catch(e){
+      hideLoading();
+      showToast('Erro ao abrir "'+file.name+'": arquivo inválido.','error',5000);
+      addImportLogEntry('✕ '+file.name+' — arquivo inválido','err');
+      return;
+    }
+
+    resultIATF=parseConceptSheet(wb, file.name);
+    resultMN=parseMNSheet(wb, file.name);
+
+    // Registrar arquivo apenas se algo foi importado
+    if (resultIATF.rows.length||resultMN.rows.length){
+      appState.files.push({name:file.name, mode:mode});
+    }
+
+    if (resultIATF.rows.length){
+      appState.gData=appState.gData.concat(resultIATF.rows);
+      var iMsg='✓ '+file.name+' — '+resultIATF.rows.length+' IATF (aba: '+resultIATF.sheetUsed+')';
+      msgs.push({msg:iMsg, cls:'ok'});
+      showToast(iMsg,'success');
+    } else if (resultIATF.error){
+      msgs.push({msg:'⚠ '+resultIATF.error, cls:'warn'});
+      showToast(resultIATF.error,'warn',5000);
+    }
+
+    if (resultMN.rows.length){
+      appState.mnData=appState.mnData.concat(resultMN.rows);
+      var mMsg='✓ MN: '+resultMN.rows.length+' registros de "'+file.name+'"';
+      msgs.push({msg:mMsg, cls:'ok'});
+      showToast(mMsg,'success');
+    } else if (resultMN.error){
+      msgs.push({msg:'⚠ '+resultMN.error, cls:'warn'});
+    }
+
+    if (!resultIATF.rows.length&&!resultMN.rows.length&&!resultIATF.error&&!resultMN.error){
+      var noMsg='⚠ "'+file.name+'" — nenhum dado reconhecido. Verifique o formato.';
+      msgs.push({msg:noMsg, cls:'warn'});
+      showToast(noMsg,'warn',5000);
+    }
+
+    var i;
+    for (i=0;i<msgs.length;i++) addImportLogEntry(msgs[i].msg, msgs[i].cls);
+
+    fillFilters();
+    applyFilters();
+    saveState();
+    hideLoading();
+  };
+  reader.onerror=function(){
+    hideLoading();
+    showToast('Falha ao ler o arquivo "'+file.name+'".','error');
+    addImportLogEntry('✕ '+file.name+' — falha de leitura','err');
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ─────────────────────────────────────────────
+// RESET
+// ─────────────────────────────────────────────
+function resetApp(){
+  showConfirm('Tem certeza que deseja apagar todos os dados carregados? Esta ação não pode ser desfeita.', function(){
+    appState.files=[]; appState.gData=[]; appState.mnData=[];
+    appState.filteredIATF=[]; appState.filteredMN=[];
+    appState.lancamentos=[]; appState.mnManual=[];
+    persistenceOK=true;
+    byId('sessionWarn').classList.remove('active');
+    byId('importLog').innerHTML='';
+    clearSavedState();
+    fillFilters(); applyFilters(); renderLancamentos();
+    renderMN(); renderComparativo(); renderCadastrosInfo();
+    showToast('Base reiniciada.','info');
+  });
+}
+
+// ─────────────────────────────────────────────
+// NAVEGAÇÃO
+// ─────────────────────────────────────────────
+function switchTab(tabName){
+  var tabs=document.querySelectorAll('.tab-btn');
+  var panels=document.querySelectorAll('.panel');
+  var i, btn;
+  for (i=0;i<tabs.length;i++) tabs[i].className='tab-btn';
+  for (i=0;i<panels.length;i++) panels[i].className='panel';
+  btn=document.querySelector('.tab-btn[data-tab="'+tabName+'"]');
+  if (btn) btn.className='tab-btn active';
+  byId('panel-'+tabName).className='panel active';
+  window.scrollTo(0,0);
+}
+
+// ─────────────────────────────────────────────
+// BIND EVENTS
+// ─────────────────────────────────────────────
+function bindEvents(){
+  var tabs=document.querySelectorAll('.tab-btn'), i;
+  for (i=0;i<tabs.length;i++) tabs[i].onclick=function(){ switchTab(this.getAttribute('data-tab')); };
+
+  byId('btnOpenIATF').onclick=function(){ byId('fileIATF').click(); };
+  byId('btnOpenMN').onclick=function(){ byId('fileMN').click(); };
+  byId('fileIATF').onchange=function(){ readFiles(this.files,'IATF'); };
+  byId('fileMN').onchange=function(){ readFiles(this.files,'MN'); };
+  byId('btnReset').onclick=resetApp;
+
+  byId('fAno').onchange=applyFilters;
+  byId('fProp').onchange=applyFilters;
+  byId('fCategoria').onchange=applyFilters;
+  byId('fOrigem').onchange=applyFilters;
+  byId('btnClearFilters').onclick=function(){ byId('fAno').value=''; byId('fProp').value=''; byId('fCategoria').value=''; byId('fOrigem').value=''; applyFilters(); };
+
+  byId('btnAddLancamento').onclick=addLancamentoManual;
+  byId('btnQuickGest').onclick=function(){ addLancamentoRapido('1'); };
+  byId('btnQuickVazia').onclick=function(){ addLancamentoRapido('0'); };
+  byId('btnQuickSDG').onclick=function(){ addLancamentoRapido('SDG'); };
+  byId('btnFillDemo').onclick=fillDemoLancamento;
+  byId('btnExportCSV').onclick=exportLancamentosCSV;
+  byId('btnClearLancamentos').onclick=function(){
+    showConfirm('Limpar todos os '+appState.lancamentos.length+' lançamentos?', function(){
+      appState.lancamentos=[]; renderLancamentos(); saveState(); showToast('Lançamentos apagados.','info');
+    });
+  };
+
+  byId('btnCalcMN').onclick=calcMNManualPreview;
+  byId('btnAddMNManual').onclick=addMNManual;
+
+  // Empty state buttons
+  byId('btnEmptyIATF').onclick=function(){ byId('fileIATF').click(); };
+  byId('btnEmptyMN').onclick=function(){ byId('fileMN').click(); };
+
+  // Enter flow: Matriz → ECC → DG → add
+  byId('lcMatriz').onkeydown=function(e){ if(e.key==='Enter'){e.preventDefault();byId('lcECC').focus();} };
+  byId('lcECC').onkeydown=function(e){ if(e.key==='Enter'){e.preventDefault();byId('lcDG').focus();} };
+  byId('lcDG').onkeydown=function(e){ if(e.key==='Enter'){e.preventDefault();addLancamentoManual();} };
+  byId('mnMatriz').onkeydown=function(e){ if(e.key==='Enter'){e.preventDefault();byId('mnDias').focus();} };
+  byId('mnDias').onkeydown=function(e){ if(e.key==='Enter'){e.preventDefault();calcMNManualPreview();} };
+
+  bindConfirm();
+}
+
+// ─────────────────────────────────────────────
+// MODO CAMPO — estado
+// ─────────────────────────────────────────────
+var CAMPO_DRAFT_KEY = 'reprogen_campo_rascunho_v1';
+
+var campoState = {
+  ativo: false,
+  ano: '',
+  propriedade: '',
+  lote: '',
+  total: 0,          // esperado (0 = desconhecido)
+  inseminador: '',
+  comECC: false,
+  eccSelecionado: '3.0',
+  registros: [],     // [{matriz, dg, ecc}]
+  wakeLock: null
+};
+
+function campoGest(){ return campoState.registros.filter(function(r){return r.dg==='1';}).length; }
+function campoVaz(){ return campoState.registros.filter(function(r){return r.dg==='0';}).length; }
+function campoSDG(){ return campoState.registros.filter(function(r){return r.dg==='SDG';}).length; }
+function campoTax(){
+  var g=campoGest(), v=campoVaz(), t=g+v;
+  return t>0?Math.round(g/t*100):0;
+}
+function campoECCMedio(){
+  var vals=campoState.registros.filter(function(r){return r.ecc&&parseFloat(r.ecc)>0;}).map(function(r){return parseFloat(r.ecc);});
+  if (!vals.length) return null;
+  return (vals.reduce(function(a,b){return a+b;},0)/vals.length).toFixed(2);
+}
+
+// ── Persistência do rascunho ──
+function saveCampoRascunho(){
+  try {
+    localStorage.setItem(CAMPO_DRAFT_KEY, JSON.stringify(campoState));
+    byId('campoDraftIndicator').textContent='rascunho salvo ✓';
+  } catch(e){}
+}
+function loadCampoRascunho(){
+  try {
+    var raw=localStorage.getItem(CAMPO_DRAFT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch(e){ return null; }
+}
+function clearCampoRascunho(){
+  try { localStorage.removeItem(CAMPO_DRAFT_KEY); } catch(e){}
+}
+
+// ── Atualiza contadores na tela ──
+function campoUpdateCounters(){
+  var g=campoGest(), v=campoVaz(), s=campoSDG(), t=campoState.registros.length;
+  var tax=campoTax();
+  byId('cntTotal').textContent=t;
+  byId('cntGest').textContent=g;
+  byId('cntVaz').textContent=v;
+  byId('cntSDG').textContent=s;
+  byId('cntPct').textContent=tax+'%';
+
+  // barra de progresso
+  if (campoState.total>0){
+    var pct=Math.min(100,Math.round(t/campoState.total*100));
+    byId('campoProgressBar').style.width=pct+'%';
+  }
+}
+
+// ── Feedback visual no input ──
+function campoFlashInput(cls){
+  var el=byId('campoMatrizInput');
+  el.classList.remove('flash-green','flash-red','flash-orange');
+  void el.offsetWidth; // reflow para reiniciar animação
+  el.classList.add(cls);
+  setTimeout(function(){ el.classList.remove(cls); }, 300);
+}
+
+// ── Vibração ──
+function vibrate(ms){
+  try { if (navigator.vibrate) navigator.vibrate(ms||40); } catch(e){}
+}
+
+// ── Adicionar registro ──
+function campoAddEntry(dg){
+  var inp=byId('campoMatrizInput');
+  var matriz=trimText(inp.value);
+
+  // Sem matriz: shake visual dentro do overlay (toast não é visível no mobile)
+  if (!matriz){
+    inp.style.borderColor='var(--red)';
+    inp.style.animation='none';
+    void inp.offsetWidth;
+    inp.style.animation='campoShake .35s ease';
+    byId('campoLastEntry').innerHTML='<span style="color:var(--red);font-weight:700;">⚠ Digite a matriz primeiro!</span>';
+    inp.focus();
+    setTimeout(function(){ inp.style.borderColor=''; inp.style.animation=''; },700);
+    return;
+  }
+
+  var ecc=campoState.comECC?campoState.eccSelecionado:'';
+  campoState.registros.push({matriz:matriz, dg:dg, ecc:ecc});
+
+  var cls = dg==='1'?'flash-green': dg==='0'?'flash-red':'flash-orange';
+  campoFlashInput(cls);
+  vibrate(dg==='1'?60:30);
+
+  var dgLabel = dg==='1'?'✓ GESTANTE': dg==='0'?'✗ VAZIA':'? SDG';
+  var dgColor = dg==='1'?'var(--green)': dg==='0'?'var(--red)':'var(--orange)';
+  byId('campoLastEntry').innerHTML='<span style="color:'+dgColor+';font-weight:700;">'+dgLabel+'</span><span style="color:var(--muted)"> — '+matriz+(ecc?' · ECC '+ecc:'')+'</span>';
+
+  inp.value='';
+  inp.focus();
+  campoUpdateCounters();
+  saveCampoRascunho();
+}
+
+// ── Desfazer ──
+function campoUndo(){
+  if (!campoState.registros.length){ showToast('Nada para desfazer.','warn',1500); return; }
+  var removed=campoState.registros.pop();
+  vibrate(20);
+  byId('campoLastEntry').innerHTML='<span style="color:var(--muted);">↩ Desfeito: '+removed.matriz+'</span>';
+  byId('campoMatrizInput').value=removed.matriz;
+  byId('campoMatrizInput').focus();
+  campoUpdateCounters();
+  saveCampoRascunho();
+}
+
+// ── Wake lock (mantém tela ligada) ──
+async function requestWakeLock(){
+  try {
+    if (navigator.wakeLock){
+      campoState.wakeLock=await navigator.wakeLock.request('screen');
+    }
+  } catch(e){}
+}
+function releaseWakeLock(){
+  try { if (campoState.wakeLock) campoState.wakeLock.release(); campoState.wakeLock=null; } catch(e){}
+}
+
+// ── Abrir overlay ──
+function openCampoOverlay(){
+  var n=byId('campoLoteName'), s=byId('campoLoteSub');
+  n.textContent=campoState.lote||'Lote não informado';
+  s.textContent=(campoState.propriedade||'—')+' · '+campoState.ano+(campoState.inseminador?' · '+campoState.inseminador:'');
+
+  // Mobile: overflow:hidden no body não funciona em iOS — usar position:fixed
+  document.body.setAttribute('data-campo-scroll', String(window.scrollY));
+  document.body.style.position='fixed';
+  document.body.style.top='-'+window.scrollY+'px';
+  document.body.style.width='100%';
+  document.body.style.overflow='hidden';
+
+  byId('campoOverlay').classList.add('active');
+  campoUpdateCounters();
+
+  // ECC toggle
+  byId('campoECCRow').style.display=campoState.comECC?'flex':'none';
+  byId('campoECCToggle').textContent=campoState.comECC?'− ocultar ECC':'+ incluir ECC';
+
+  requestWakeLock();
+
+  // Foco no input — mobile precisa ser chamado direto no contexto do evento
+  var inp=byId('campoMatrizInput');
+  inp.removeAttribute('readonly');
+  inp.focus();
+  // Fallback para Android Chrome
+  try { inp.click(); } catch(e){}
+}
+
+// ── Fechar overlay ──
+function closeCampoOverlay(){
+  byId('campoOverlay').classList.remove('active');
+  // Restaurar scroll do body (fix iOS position:fixed)
+  var scrollY = parseInt(document.body.getAttribute('data-campo-scroll') || '0', 10);
+  document.body.style.position='';
+  document.body.style.top='';
+  document.body.style.width='';
+  document.body.style.overflow='';
+  window.scrollTo(0, scrollY);
+  releaseWakeLock();
+}
+
+// ── Iniciar campo (a partir do setup) ──
+function iniciarCampo(){
+  var ano=trimText(byId('setupAno').value);
+  var prop=upper(byId('setupProp').value);
+  var lote=upper(byId('setupLote').value);
+
+  if (!ano||!prop||!lote){
+    showToast('Preencha Ano, Propriedade e Lote antes de iniciar.','error');
+    if (!ano) highlightField('setupAno',false);
+    if (!prop) highlightField('setupProp',false);
+    if (!lote) highlightField('setupLote',false);
+    return;
+  }
+
+  campoState.ativo=true;
+  campoState.ano=ano;
+  campoState.propriedade=prop;
+  campoState.lote=lote;
+  campoState.total=parseInt(byId('setupTotal').value,10)||0;
+  campoState.inseminador=upper(byId('setupInseminador').value);
+  campoState.comECC=byId('setupECC').checked;
+  campoState.eccSelecionado='3.0';
+  campoState.registros=[];
+
+  byId('campoLastEntry').innerHTML='';
+  byId('campoDraftIndicator').textContent='';
+  clearCampoRascunho();
+  saveCampoRascunho();
+  openCampoOverlay();
+}
+
+// ── Retomar rascunho ──
+function retomacampoRascunho(){
+  var draft=loadCampoRascunho();
+  if (!draft||!draft.registros||!draft.lote) return;
+  Object.assign(campoState, draft);
+
+  // preencher setup com os valores do rascunho
+  byId('setupAno').value=campoState.ano;
+  byId('setupProp').value=campoState.propriedade;
+  byId('setupLote').value=campoState.lote;
+  byId('setupTotal').value=campoState.total||'';
+  byId('setupInseminador').value=campoState.inseminador;
+  byId('setupECC').checked=campoState.comECC;
+
+  openCampoOverlay();
+}
+
+// ── Mostrar sumário pós-campo ──
+function showCampoSummary(){
+  closeCampoOverlay();
+  var g=campoGest(), v=campoVaz(), s=campoSDG(), t=campoState.registros.length;
+  var tax=campoTax(), ecc=campoECCMedio();
+  byId('campoSummarySub').textContent=campoState.lote+' · '+campoState.propriedade+' · '+campoState.ano;
+  byId('sumGest').textContent=g;
+  byId('sumVaz').textContent=v;
+  byId('sumSDG').textContent=s;
+  byId('sumTotal').textContent=t;
+  byId('sumTax').textContent=tax+'%';
+  byId('sumECC').textContent=ecc||'—';
+  byId('campoSummaryOverlay').classList.add('active');
+}
+
+// ── Mesclar nos lançamentos (chamada da função showCampoSummary se precisar) ──
+function mergeCampoToLancamentos(){
+  // Esta função é um alias — a lógica real está no sumMergeBtn.onclick
+  byId('sumMergeBtn').click();
+}
+
+// ── Exportar CSV do campo ──
+function exportCampoCSV(){
+  if (!campoState.registros.length){ showToast('Nenhum registro para exportar.','warn'); return; }
+  var lines=['ANO;PROPRIEDADE;LOTE;MATRIZ;DG;ECC;INSEMINADOR'],i,r;
+  for (i=0;i<campoState.registros.length;i++){
+    r=campoState.registros[i];
+    lines.push([campoState.ano,campoState.propriedade,campoState.lote,r.matriz,r.dg,r.ecc||'',campoState.inseminador].join(';'));
+  }
+  var csv=lines.join('\n'), blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  var url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url; a.download='campo_'+campoState.lote.replace(/\s+/g,'_')+'.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+  showToast('CSV exportado: '+campoState.registros.length+' registros.','success');
+}
+
+// ── Checar rascunho ao abrir a aba Campo ──
+function checkCampoDraft(){
+  var draft=loadCampoRascunho();
+  var badge=byId('campoDraftAlert');
+  if (draft&&draft.registros&&draft.registros.length&&draft.lote){
+    badge.classList.add('visible');
+    badge.textContent='⚠ Rascunho: '+draft.lote+' ('+draft.registros.length+' lançados) — toque para retomar';
+    badge.onclick=retomacampoRascunho;
+  } else {
+    badge.classList.remove('visible');
+  }
+}
+
+// ── Bind Campo Events ──
+function bindCampoEvents(){
+  byId('btnIniciarCampo').onclick=iniciarCampo;
+
+  // DG buttons
+  byId('campoGestBtn').onclick=function(){ campoAddEntry('1'); };
+  byId('campoVaziaBtn').onclick=function(){ campoAddEntry('0'); };
+  byId('campoSDGBtn').onclick=function(){ campoAddEntry('SDG'); };
+
+  // Undo
+  byId('campoUndoBtn').onclick=campoUndo;
+
+  // Finalizar
+  byId('campoFinishBtn').onclick=showCampoSummary;
+
+  // Sair sem finalizar
+  byId('campoExitBtn').onclick=function(){
+    if (campoState.registros.length){
+      showConfirm('Sair do campo? O rascunho fica salvo e pode ser retomado depois.', function(){
+        closeCampoOverlay();
+        checkCampoDraft();
+        switchTab('campo');
+      });
+    } else {
+      closeCampoOverlay();
+      switchTab('campo');
+    }
+  };
+
+  // Sumário actions
+  byId('sumMergeBtn').onclick=function(){
+    var n=campoState.registros.length;
+    if (!n){ showToast('Nenhum registro para mesclar.','warn'); byId('campoSummaryOverlay').classList.remove('active'); return; }
+    var i, r, row;
+    for (i=0;i<n;i++){
+      r=campoState.registros[i];
+
+      var linkId = makeUid('CAMPO');
+
+      // 1. Lançamentos (tabela de lançamento)
+      appState.lancamentos.push({
+        _rowId:linkId,
+        ano:campoState.ano, propriedade:campoState.propriedade, lote:campoState.lote,
+        matriz:r.matriz, categoria:'', ecc:r.ecc||'', dataIA:'', touro:'',
+        dg:r.dg, inseminador:campoState.inseminador
+      });
+
+      // 2. gData (formato ConceptPlus) → aparece no Dashboard, Lotes, Touros etc.
+      row={};
+      row._rowId=linkId;
+      row[COLUMNS.ANO]=campoState.ano;
+      row[COLUMNS.PROP]=campoState.propriedade;
+      row[COLUMNS.LOTE]=campoState.lote;
+      row[COLUMNS.MATRIZ]=r.matriz;
+      row[COLUMNS.CATEGORIA]='';
+      row[COLUMNS.ECC]=r.ecc||'';
+      row[COLUMNS.IATF]='IATF1';
+      row[COLUMNS.PROTO]='';
+      row[COLUMNS.DISP]='';
+      row[COLUMNS.DATAIA]='';
+      row[COLUMNS.TOURO]='';
+      row[COLUMNS.INSEMINADOR]=campoState.inseminador;
+      row[COLUMNS.DG30]='';
+      row[COLUMNS.DGFINAL]=r.dg;
+      row._srcFile='CAMPO';
+      row._srcAno=campoState.ano;
+      row._srcProp=campoState.propriedade;
+      appState.gData.push(row);
+    }
+
+    byId('campoSummaryOverlay').classList.remove('active');
+    clearCampoRascunho();
+    campoState.registros=[];
+    fillFilters();
+    applyFilters();
+    renderLancamentos();
+    saveState();
+    switchTab('dashboard');
+    showToast(n+' registros do campo → Dashboard atualizado.','success',4000);
+    addImportLogEntry('✓ Campo: '+n+' reg. — '+campoState.lote,'ok');
+  };
+
+  byId('sumExportBtn').onclick=exportCampoCSV;
+
+  byId('sumDiscardBtn').onclick=function(){
+    showConfirm('Descartar todos os '+campoState.registros.length+' registros? Isso não pode ser desfeito.', function(){
+      byId('campoSummaryOverlay').classList.remove('active');
+      clearCampoRascunho(); campoState.registros=[];
+      showToast('Registros descartados.','info');
+    });
+  };
+
+  // ECC quick buttons
+  var eccBtns=document.querySelectorAll('.campo-ecc-btn');
+  var j;
+  for (j=0;j<eccBtns.length;j++){
+    eccBtns[j].onclick=function(){
+      var btns=document.querySelectorAll('.campo-ecc-btn'), k;
+      for (k=0;k<btns.length;k++) btns[k].classList.remove('selected');
+      this.classList.add('selected');
+      campoState.eccSelecionado=this.getAttribute('data-ecc');
+      byId('campoMatrizInput').focus();
+    };
+  }
+
+  // ECC toggle
+  byId('campoECCToggle').onclick=function(){
+    campoState.comECC=!campoState.comECC;
+    byId('campoECCRow').style.display=campoState.comECC?'flex':'none';
+    this.textContent=campoState.comECC?'− ocultar ECC':'+ incluir ECC';
+    byId('campoMatrizInput').focus();
+  };
+
+  // Enter no campo = gestante (mais frequente)
+  byId('campoMatrizInput').onkeydown=function(e){
+    if (e.key==='Enter'){ e.preventDefault(); campoAddEntry('1'); }
+  };
+
+  // Detectar aba campo para checar rascunho
+  var campoTabBtn=document.querySelector('.tab-btn[data-tab="campo"]');
+  if (campoTabBtn) campoTabBtn.addEventListener('click', checkCampoDraft);
+}
+
+// ═══════════════════════════════════════════════
+// JSON SNAPSHOT — salvar/carregar fazenda
+// ═══════════════════════════════════════════════
+var JSON_VERSION = '3.1';
+
+function exportFazendaJSON(){
+  var payload = {
+    version: JSON_VERSION,
+    exportedAt: new Date().toISOString(),
+    files: appState.files,
+    gData: appState.gData,
+    mnData: appState.mnData,
+    lancamentos: appState.lancamentos,
+    mnManual: appState.mnManual
+  };
+  var json, blob, url, a;
+  try { json = JSON.stringify(payload); } catch(e){ showToast('Erro ao serializar dados.','error'); return; }
+  var sizeMB = (json.length/1048576).toFixed(1);
+  blob = new Blob([json],{type:'application/json;charset=utf-8;'});
+  url = URL.createObjectURL(blob);
+  a = document.createElement('a');
+  var dateStr = new Date().toISOString().slice(0,10).replace(/-/g,'');
+  var propName = appState.files.length ? upper(appState.files[0].name).split('.')[0].replace(/\s+/g,'_') : 'FAZENDA';
+  a.href=url; a.download='reprogen_'+propName+'_'+dateStr+'.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('Fazenda salva: '+appState.gData.length+' IATF · '+appState.mnData.length+' MN · '+sizeMB+'MB','success',5000);
+}
+
+function importFazendaJSON(file){
+  showLoading('Carregando fazenda...');
+  var reader = new FileReader();
+  reader.onload = function(ev){
+    var payload, nIATF, nMN;
+    try { payload = JSON.parse(ev.target.result); } catch(e){
+      hideLoading(); showToast('Arquivo JSON inválido.','error',5000); return;
+    }
+    if (!payload||(!payload.gData&&!payload.mnData)){
+      hideLoading(); showToast('Formato não reconhecido. Salve novamente pelo app.','error',5000); return;
+    }
+    nIATF=(payload.gData||[]).length; nMN=(payload.mnData||[]).length;
+
+    // Mescla: evita duplicar arquivos já presentes
+    function mergeRows(existing, incoming){
+      var srcFiles={}, i;
+      for (i=0;i<appState.files.length;i++) srcFiles[appState.files[i].name]=true;
+      var out=existing.slice();
+      for (i=0;i<incoming.length;i++){
+        if (!srcFiles[incoming[i]._srcFile||'__NOVO__']) out.push(incoming[i]);
+      }
+      return out;
+    }
+    appState.gData       = mergeRows(appState.gData, payload.gData||[]);
+    appState.mnData      = mergeRows(appState.mnData, payload.mnData||[]);
+    appState.lancamentos = appState.lancamentos.concat(payload.lancamentos||[]);
+    appState.mnManual    = appState.mnManual.concat(payload.mnManual||[]);
+    var fMap={}, i;
+    for (i=0;i<appState.files.length;i++) fMap[appState.files[i].name]=true;
+    (payload.files||[]).forEach(function(f){ if (!fMap[f.name]) appState.files.push(f); });
+
+    fillFilters(); applyFilters(); saveState();
+    hideLoading();
+    showToast('Fazenda carregada: +'+nIATF+' IATF, +'+nMN+' MN','success',5000);
+    addImportLogEntry('📂 JSON: +'+nIATF+' IATF +'+nMN+' MN — '+file.name,'ok');
+  };
+  reader.onerror=function(){ hideLoading(); showToast('Falha ao ler o arquivo.','error'); };
+  reader.readAsText(file,'utf-8');
+}
+
+// ═══════════════════════════════════════════════
+// ANIMAL HISTORY — consulta rápida global
+// ═══════════════════════════════════════════════
+function openAnimalSearch(prefill){
+  byId('animalHistoryOverlay').classList.add('active');
+  byId('animalSearchFab').classList.add('hidden');
+  var inp=byId('ahInput');
+  if (prefill){ inp.value=prefill; renderAnimalHistory(prefill); }
+  else {
+    inp.value='';
+    renderAnimalSuggestions('');
+    byId('ahBody').innerHTML='<div class="ah-empty">Digite o número da matriz para consultar o histórico.</div>';
+  }
+  setTimeout(function(){ inp.focus(); },180);
+}
+
+function closeAnimalSearch(){
+  byId('animalHistoryOverlay').classList.remove('active');
+  byId('animalSearchFab').classList.remove('hidden');
+}
+
+
+function collectKnownMatrices(){
+  var seen={}, out=[], i, v;
+  function add(val){
+    v=trimText(val);
+    if (!v || seen[v]) return;
+    seen[v]=1; out.push(v);
+  }
+  for (i=0;i<appState.gData.length;i++) add(appState.gData[i][COLUMNS.MATRIZ]);
+  for (i=0;i<appState.mnData.length;i++) add(appState.mnData[i][MNCOLS.MATRIZ]);
+  for (i=0;i<appState.mnManual.length;i++) add(appState.mnManual[i][MNCOLS.MATRIZ]);
+  for (i=0;i<appState.lancamentos.length;i++) add(appState.lancamentos[i].matriz);
+  for (i=0;i<campoState.registros.length;i++) add(campoState.registros[i].matriz);
+  out.sort(function(a,b){
+    var an=parseInt(a,10), bn=parseInt(b,10);
+    if (!isNaN(an) && !isNaN(bn) && (''+an===a || /^0+\d+$/.test(a) || ''+bn===b || /^0+\d+$/.test(b))) return an-bn;
+    return a.localeCompare(b);
+  });
+  return out;
+}
+
+function getAnimalSuggestions(query){
+  var q=trimText(query), all=collectKnownMatrices(), res=[], i, c, score;
+  if (!q) return all.slice(0,12);
+  for (i=0;i<all.length;i++){
+    c=all[i];
+    score = -1;
+    if (c===q) score = 0;
+    else if (c.indexOf(q)===0) score = 1;
+    else if (c.indexOf(q)>=0) score = 2;
+    else if (q.length>=2 && c.slice(-q.length)===q) score = 3;
+    if (score>=0) res.push({matriz:c, score:score});
+  }
+  res.sort(function(a,b){
+    if (a.score!==b.score) return a.score-b.score;
+    if (a.matriz.length!==b.matriz.length) return a.matriz.length-b.matriz.length;
+    return a.matriz.localeCompare(b.matriz);
+  });
+  var out=[];
+  for (i=0;i<res.length && i<12;i++) out.push(res[i].matriz);
+  return out;
+}
+
+function renderAnimalSuggestions(query){
+  var wrap=byId('ahSuggestWrap'), box=byId('ahSuggest');
+  if (!wrap || !box) return;
+  var sug=getAnimalSuggestions(query), q=trimText(query), html='', i, cls;
+  if (!sug.length){ wrap.style.display='none'; box.innerHTML=''; return; }
+  for (i=0;i<sug.length;i++){
+    cls = sug[i]===q ? 'ah-suggest-chip active' : 'ah-suggest-chip';
+    html += '<button class="'+cls+'" data-matriz="'+sug[i]+'">'+sug[i]+'</button>';
+  }
+  box.innerHTML=html;
+  wrap.style.display='';
+}
+
+function dgStatusInfo(dg){
+  if (dg==='1') return {label:'GESTANTE', cls:'gest', icon:'✓'};
+  if (dg==='0') return {label:'VAZIA', cls:'vaz', icon:'✗'};
+  if (dg==='SDG') return {label:'SDG', cls:'sdg', icon:'?'};
+  return {label:'SEM DG', cls:'nd', icon:'—'};
+}
+
+function renderAnimalHistory(matriz){
+  var m=trimText(matriz);
+  var body=byId('ahBody');
+  renderAnimalSuggestions(m);
+  if (!m){ body.innerHTML='<div class="ah-empty">Digite o número da matriz.</div>'; return; }
+
+  animalSearchState.currentMatriz = m;
+  animalSearchState.eventos = [];
+
+  var eventos=animalSearchState.eventos, i, row, dg, ev, label;
+
+  // 1. gData (planilha + campo mesclado)
+  for (i=0;i<appState.gData.length;i++){
+    row=appState.gData[i];
+    if (trimText(row[COLUMNS.MATRIZ])!==m) continue;
+    dg=dgEfetivo(row);
+    label = row._srcFile==='CAMPO' ? 'Campo mesclado' : 'ConceptPlus';
+    eventos.push({
+      sourceType:'gData', sourceIndex:i, editable:true,
+      fonte:label, ano:trimText(row[COLUMNS.ANO]||row._srcAno), propriedade:trimText(row[COLUMNS.PROP]||row._srcProp),
+      lote:trimText(row[COLUMNS.LOTE]), iatf:trimText(row[COLUMNS.IATF]), dg:dg, ecc:trimText(row[COLUMNS.ECC]),
+      touro:trimText(row[COLUMNS.TOURO]), proto:trimText(row[COLUMNS.PROTO]), insem:trimText(row[COLUMNS.INSEMINADOR]),
+      dataia:trimText(row[COLUMNS.DATAIA]), categoria:trimText(row[COLUMNS.CATEGORIA]), origem:'IATF'
+    });
+  }
+  // 2. mnData
+  for (i=0;i<appState.mnData.length;i++){
+    row=appState.mnData[i];
+    if (trimText(row[MNCOLS.MATRIZ])!==m) continue;
+    eventos.push({
+      sourceType:'mnData', sourceIndex:i, editable:true,
+      fonte:'MN', ano:trimText(row[MNCOLS.ANO]||row._srcAno), propriedade:trimText(row[MNCOLS.PROP]||row._srcProp),
+      lote:trimText(row[MNCOLS.LOTE]), dg:normalizeDG(row[MNCOLS.DG]), ecc:'', touro:trimText(row[MNCOLS.TOURO]),
+      proto:'', insem:'', dataia:trimText(row[MNCOLS.DATADG]), categoria:trimText(row[MNCOLS.CAT]), dias:trimText(row[MNCOLS.DIAS]), origem:'MN'
+    });
+  }
+  // 3. mnManual
+  for (i=0;i<appState.mnManual.length;i++){
+    row=appState.mnManual[i];
+    if (trimText(row[MNCOLS.MATRIZ])!==m) continue;
+    eventos.push({
+      sourceType:'mnManual', sourceIndex:i, editable:true,
+      fonte:'MN Manual', ano:trimText(row[MNCOLS.ANO]||row._srcAno), propriedade:trimText(row[MNCOLS.PROP]||row._srcProp),
+      lote:trimText(row[MNCOLS.LOTE]), dg:normalizeDG(row[MNCOLS.DG]), ecc:'', touro:trimText(row[MNCOLS.TOURO]),
+      proto:'', insem:'', dataia:trimText(row[MNCOLS.DATADG]), categoria:trimText(row[MNCOLS.CAT]), dias:trimText(row[MNCOLS.DIAS]), origem:'MN'
+    });
+  }
+  // 4. lancamentos
+  for (i=0;i<appState.lancamentos.length;i++){
+    row=appState.lancamentos[i];
+    if (trimText(row.matriz)!==m) continue;
+    eventos.push({
+      sourceType:'lancamentos', sourceIndex:i, editable:true,
+      fonte:'Lançamento', ano:row.ano, propriedade:row.propriedade, lote:row.lote, dg:row.dg, ecc:row.ecc,
+      touro:row.touro, proto:'', insem:row.inseminador, dataia:row.dataIA, categoria:row.categoria, origem:'Lançamento'
+    });
+  }
+  // 5. sessão campo atual
+  var naSessao=null;
+  for (i=0;i<campoState.registros.length;i++){
+    if (trimText(campoState.registros[i].matriz)===m){
+      naSessao=campoState.registros[i];
+      eventos.push({
+        sourceType:'campo', sourceIndex:i, editable:true,
+        fonte:'Sessão Campo', ano:campoState.ano, propriedade:campoState.propriedade, lote:campoState.lote,
+        dg:campoState.registros[i].dg, ecc:campoState.registros[i].ecc||'', touro:'', proto:'', insem:campoState.inseminador,
+        dataia:'', categoria:'', origem:'Campo'
+      });
+      break;
+    }
+  }
+
+  var html='';
+  html+='<div class="ah-matriz-title">Matriz '+m+'</div>';
+
+  if (naSessao){
+    var dgSess=dgStatusInfo(naSessao.dg);
+    html+='<div class="ah-session-warn">⚠ Já lançada nesta sessão: <strong>'+dgSess.icon+' '+dgSess.label+'</strong></div>';
+  } else if (campoState.ativo){
+    html+='<div class="ah-session-ok">✓ Não lançada nesta sessão ainda.</div>';
+  }
+
+  if (!eventos.length){
+    html+='<div class="ah-empty" style="padding:24px 0;">Nenhum histórico encontrado para esta matriz.</div>';
+    body.innerHTML=html; return;
+  }
+
+  eventos.sort(function(a,b){
+    var ka=(trimText(a.dataia)||trimText(a.ano)||'0');
+    var kb=(trimText(b.dataia)||trimText(b.ano)||'0');
+    return kb.localeCompare(ka);
+  });
+
+  var atual = eventos[0], atualDG = dgStatusInfo(atual.dg), atualMeta=[];
+  if (atual.dataia) atualMeta.push('Data: '+atual.dataia);
+  if (atual.lote) atualMeta.push('Lote: '+atual.lote);
+  if (atual.origem) atualMeta.push('Origem: '+atual.origem);
+  if (atual.propriedade) atualMeta.push('Propriedade: '+atual.propriedade);
+  html+='<div class="ah-current-card"><div class="ah-current-title">Última situação do animal</div><div class="ah-current-row"><div class="ah-current-main"><span class="ah-current-status '+atualDG.cls+'">'+atualDG.icon+' '+atualDG.label+'</span>'+(atual.touro?'<span class="ah-current-meta">Touro: '+atual.touro+'</span>':'')+'</div><div class="ah-current-meta">'+(atualMeta.join(' · ')||'Sem data informada')+'</div></div></div>';
+
+  html+='<div class="ah-section-lbl">'+eventos.length+' evento'+(eventos.length>1?'s':'')+' encontrado'+(eventos.length>1?'s':'')+'</div>';
+
+  var dgClass, dgText, dgInfo, topParts, botParts;
+  for (i=0;i<eventos.length;i++){
+    ev=eventos[i];
+    dgInfo = dgStatusInfo(ev.dg);
+    if (ev.dg==='1'){ dgClass='ah-dg-gest'; }
+    else if (ev.dg==='0'){ dgClass='ah-dg-vazia'; }
+    else if (ev.dg==='SDG'){ dgClass='ah-dg-sdg'; }
+    else { dgClass='ah-dg-nd'; }
+    dgText = dgInfo.icon+'<small>'+dgInfo.label+'</small>';
+
+    topParts=[];
+    if (ev.ano) topParts.push(ev.ano);
+    if (ev.lote) topParts.push(ev.lote);
+    if (ev.iatf) topParts.push(ev.iatf);
+    topParts.push('<span style="color:var(--muted)">'+ev.origem+'</span>');
+    botParts=[];
+    if (ev.propriedade) botParts.push('🏷 '+ev.propriedade);
+    if (ev.touro) botParts.push('🐂 '+ev.touro);
+    if (ev.ecc) botParts.push('ECC '+ev.ecc);
+    if (ev.categoria) botParts.push(ev.categoria);
+    if (ev.proto) botParts.push(ev.proto);
+    if (ev.insem) botParts.push(ev.insem);
+    if (ev.dataia) botParts.push(ev.dataia);
+    if (ev.dias) botParts.push(ev.dias+' d');
+    if (ev.fonte!==ev.origem) botParts.push('('+ev.fonte+')');
+    html+='<div class="ah-event"><div class="ah-event-dg '+dgClass+'">'+dgText+'</div><div class="ah-event-info"><div class="ah-event-top">'+topParts.join(' · ')+'</div>'+(botParts.length?'<div class="ah-event-bot">'+botParts.join(' · ')+'</div>':'')+(ev.editable?'<div class="ah-actions"><button class="ah-btn edit" data-source="'+ev.sourceType+'" data-index="'+ev.sourceIndex+'" data-matriz="'+m+'">Editar</button><button class="ah-btn delete" data-source="'+ev.sourceType+'" data-index="'+ev.sourceIndex+'" data-matriz="'+m+'">Excluir</button></div>':'')+'</div></div>';
+  }
+  body.innerHTML=html;
+}
+
+function getAnimalSourceRow(sourceType, index){
+  if (sourceType==='gData') return appState.gData[index] || null;
+  if (sourceType==='mnData') return appState.mnData[index] || null;
+  if (sourceType==='mnManual') return appState.mnManual[index] || null;
+  if (sourceType==='lancamentos') return appState.lancamentos[index] || null;
+  if (sourceType==='campo') return campoState.registros[index] || null;
+  return null;
+}
+
+function setAnimalEditorVisibility(sourceType){
+  var showIATF = sourceType==='gData';
+  var showMN = sourceType==='mnData' || sourceType==='mnManual';
+  var showECC = sourceType==='gData' || sourceType==='lancamentos' || sourceType==='campo';
+  var showInsem = sourceType==='gData' || sourceType==='lancamentos' || sourceType==='campo';
+  byId('aeIATFField').style.display = showIATF ? '' : 'none';
+  byId('aeProtoField').style.display = showIATF ? '' : 'none';
+  byId('aeDiasField').style.display = showMN ? '' : 'none';
+  byId('aeECCField').style.display = showECC ? '' : 'none';
+  byId('aeInsemField').style.display = showInsem ? '' : 'none';
+}
+
+function openAnimalEditor(sourceType, index, matriz){
+  var row = getAnimalSourceRow(sourceType, index);
+  if(row&&row._ciclo){showToast('Ficha recebida do Rebanho. Corrija o manejo na origem.','warn');return}
+  if (!row){ showToast('Registro não encontrado para edição.','error'); return; }
+  animalSearchState.editing = { sourceType:sourceType, index:index, matriz:trimText(matriz) };
+  setAnimalEditorVisibility(sourceType);
+
+  byId('aeSourceLabel').textContent = sourceType==='gData' ? 'IATF / Dashboard' : sourceType==='mnData' ? 'MN importado' : sourceType==='mnManual' ? 'MN manual' : sourceType==='campo' ? 'Sessão campo' : 'Lançamento';
+  byId('aeAno').value = sourceType==='gData' ? trimText(row[COLUMNS.ANO]||row._srcAno) : sourceType==='mnData' || sourceType==='mnManual' ? trimText(row[MNCOLS.ANO]||row._srcAno) : sourceType==='campo' ? campoState.ano : trimText(row.ano);
+  byId('aeProp').value = sourceType==='gData' ? trimText(row[COLUMNS.PROP]||row._srcProp) : sourceType==='mnData' || sourceType==='mnManual' ? trimText(row[MNCOLS.PROP]||row._srcProp) : sourceType==='campo' ? campoState.propriedade : trimText(row.propriedade);
+  byId('aeLote').value = sourceType==='gData' ? trimText(row[COLUMNS.LOTE]) : sourceType==='mnData' || sourceType==='mnManual' ? trimText(row[MNCOLS.LOTE]) : sourceType==='campo' ? campoState.lote : trimText(row.lote);
+  byId('aeMatriz').value = sourceType==='gData' ? trimText(row[COLUMNS.MATRIZ]) : sourceType==='mnData' || sourceType==='mnManual' ? trimText(row[MNCOLS.MATRIZ]) : sourceType==='campo' ? trimText(row.matriz) : trimText(row.matriz);
+  byId('aeCategoria').value = sourceType==='gData' ? trimText(row[COLUMNS.CATEGORIA]) : sourceType==='mnData' || sourceType==='mnManual' ? trimText(row[MNCOLS.CAT]) : '' + (sourceType==='campo' ? '' : trimText(row.categoria));
+  byId('aeECC').value = sourceType==='gData' ? trimText(row[COLUMNS.ECC]) : sourceType==='campo' ? trimText(row.ecc) : trimText(row.ecc);
+  byId('aeData').value = sourceType==='gData' ? trimText(row[COLUMNS.DATAIA]) : sourceType==='mnData' || sourceType==='mnManual' ? trimText(row[MNCOLS.DATADG]) : sourceType==='campo' ? '' : trimText(row.dataIA);
+  byId('aeTouro').value = sourceType==='gData' ? trimText(row[COLUMNS.TOURO]) : sourceType==='mnData' || sourceType==='mnManual' ? trimText(row[MNCOLS.TOURO]) : trimText(row.touro);
+  byId('aeInsem').value = sourceType==='gData' ? trimText(row[COLUMNS.INSEMINADOR]) : sourceType==='campo' ? campoState.inseminador : trimText(row.inseminador);
+  byId('aeIATF').value = sourceType==='gData' ? trimText(row[COLUMNS.IATF]) : '';
+  byId('aeProto').value = sourceType==='gData' ? trimText(row[COLUMNS.PROTO]) : '';
+  byId('aeDias').value = sourceType==='mnData' || sourceType==='mnManual' ? trimText(row[MNCOLS.DIAS]) : '';
+  byId('aeDG').value = sourceType==='gData' ? trimText(row[COLUMNS.DGFINAL]||dgEfetivo(row)) : sourceType==='mnData' || sourceType==='mnManual' ? normalizeDG(row[MNCOLS.DG]) : sourceType==='campo' ? trimText(row.dg) : trimText(row.dg);
+
+  byId('animalEditOverlay').classList.add('active');
+}
+
+function closeAnimalEditor(){
+  byId('animalEditOverlay').classList.remove('active');
+  animalSearchState.editing = null;
+}
+
+function saveAnimalEditor(){
+  var ed = animalSearchState.editing;
+  var row = ed ? getAnimalSourceRow(ed.sourceType, ed.index) : null;
+  var matriz = trimText(byId('aeMatriz').value);
+  var dg = trimText(byId('aeDG').value);
+  var dias = trimText(byId('aeDias').value);
+  if (!row){ showToast('Registro não encontrado.','error'); return; }
+  if (!matriz){ showToast('A matriz é obrigatória.','error'); return; }
+  if (!(dg==='1'||dg==='0'||dg==='SDG')){ showToast('DG inválido.','error'); return; }
+  if (dias!=='' && (isNaN(parseInt(dias,10)) || parseInt(dias,10)<1 || parseInt(dias,10)>289)){
+    showToast('Dias de gestação deve ficar entre 1 e 289.','error'); return;
+  }
+
+  if (ed.sourceType==='gData'){
+    row[COLUMNS.ANO] = trimText(byId('aeAno').value);
+    row[COLUMNS.PROP] = upper(byId('aeProp').value);
+    row[COLUMNS.LOTE] = upper(byId('aeLote').value);
+    row[COLUMNS.MATRIZ] = matriz;
+    row[COLUMNS.CATEGORIA] = upper(byId('aeCategoria').value);
+    row[COLUMNS.ECC] = trimText(byId('aeECC').value);
+    row[COLUMNS.DATAIA] = trimText(byId('aeData').value);
+    row[COLUMNS.TOURO] = upper(byId('aeTouro').value);
+    row[COLUMNS.INSEMINADOR] = upper(byId('aeInsem').value);
+    row[COLUMNS.IATF] = trimText(byId('aeIATF').value);
+    row[COLUMNS.PROTO] = upper(byId('aeProto').value);
+    row[COLUMNS.DGFINAL] = dg;
+    row._srcAno = trimText(byId('aeAno').value);
+    row._srcProp = upper(byId('aeProp').value);
+    syncLinkedCampoRecord('gData', row);
+  } else if (ed.sourceType==='mnData' || ed.sourceType==='mnManual'){
+    row[MNCOLS.ANO] = trimText(byId('aeAno').value);
+    row[MNCOLS.PROP] = upper(byId('aeProp').value);
+    row[MNCOLS.LOTE] = upper(byId('aeLote').value);
+    row[MNCOLS.MATRIZ] = matriz;
+    row[MNCOLS.CAT] = upper(byId('aeCategoria').value);
+    row[MNCOLS.DATADG] = trimText(byId('aeData').value);
+    row[MNCOLS.TOURO] = upper(byId('aeTouro').value);
+    row[MNCOLS.DIAS] = dias;
+    row[MNCOLS.DG] = dg;
+    row._srcAno = trimText(byId('aeAno').value);
+    row._srcProp = upper(byId('aeProp').value);
+  } else if (ed.sourceType==='lancamentos'){
+    row.ano = trimText(byId('aeAno').value);
+    row.propriedade = upper(byId('aeProp').value);
+    row.lote = upper(byId('aeLote').value);
+    row.matriz = matriz;
+    row.categoria = upper(byId('aeCategoria').value);
+    row.ecc = trimText(byId('aeECC').value);
+    row.dataIA = trimText(byId('aeData').value);
+    row.touro = upper(byId('aeTouro').value);
+    row.inseminador = upper(byId('aeInsem').value);
+    row.dg = dg;
+    syncLinkedCampoRecord('lancamentos', row);
+  } else if (ed.sourceType==='campo'){
+    campoState.ano = trimText(byId('aeAno').value);
+    campoState.propriedade = upper(byId('aeProp').value);
+    campoState.lote = upper(byId('aeLote').value);
+    campoState.inseminador = upper(byId('aeInsem').value);
+    row.matriz = matriz;
+    row.ecc = trimText(byId('aeECC').value);
+    row.dg = dg;
+    saveCampoRascunho();
+  }
+
+  closeAnimalEditor();
+  refreshAfterAnimalEdit(matriz);
+  showToast('Registro atualizado com sucesso.','success');
+}
+
+function deleteAnimalEditor(){
+  var ed = animalSearchState.editing;
+  var row = ed ? getAnimalSourceRow(ed.sourceType, ed.index) : null;
+  if (!row){ showToast('Registro não encontrado.','error'); return; }
+  showConfirm('Excluir este registro do animal?', function(){
+    var matriz = animalSearchState.currentMatriz || (row.matriz || row[COLUMNS.MATRIZ] || row[MNCOLS.MATRIZ] || '');
+    if (ed.sourceType==='gData'){
+      row = appState.gData[ed.index];
+      removeLinkedCampoRecord('gData', row);
+      appState.gData.splice(ed.index,1);
+    } else if (ed.sourceType==='mnData'){
+      appState.mnData.splice(ed.index,1);
+    } else if (ed.sourceType==='mnManual'){
+      appState.mnManual.splice(ed.index,1);
+    } else if (ed.sourceType==='lancamentos'){
+      row = appState.lancamentos[ed.index];
+      removeLinkedCampoRecord('lancamentos', row);
+      appState.lancamentos.splice(ed.index,1);
+    } else if (ed.sourceType==='campo'){
+      campoState.registros.splice(ed.index,1);
+      saveCampoRascunho();
+      campoUpdateCounters();
+    }
+    closeAnimalEditor();
+    refreshAfterAnimalEdit(trimText(matriz));
+    showToast('Registro excluído.','info');
+  });
+}
+
+function bindAnimalSearchEvents(){
+  byId('animalSearchFab').onclick=function(){ openAnimalSearch(''); };
+  byId('ahClose').onclick=closeAnimalSearch;
+  byId('animalHistoryOverlay').onclick=function(e){ if(e.target===this) closeAnimalSearch(); };
+  byId('ahInput').oninput=function(){
+    var v=trimText(this.value);
+    renderAnimalSuggestions(v);
+    if (v.length>=1) renderAnimalHistory(v);
+    else byId('ahBody').innerHTML='<div class="ah-empty">Digite o número da matriz para consultar o histórico.</div>';
+  };
+  byId('ahInput').onkeydown=function(e){ if(e.key==='Escape') closeAnimalSearch(); };
+  byId('campoSearchBtn').onclick=function(){
+    openAnimalSearch(trimText(byId('campoMatrizInput').value)||'');
+  };
+  byId('ahSuggest').onclick=function(e){
+    var btn=e.target;
+    if (!btn || !btn.getAttribute) return;
+    var matriz = btn.getAttribute('data-matriz') || '';
+    if (!matriz) return;
+    byId('ahInput').value = matriz;
+    renderAnimalHistory(matriz);
+  };
+  byId('ahBody').onclick=function(e){
+    var btn = e.target;
+    if (!btn || !btn.getAttribute) return;
+    if (btn.classList.contains('edit')){
+      openAnimalEditor(btn.getAttribute('data-source'), parseInt(btn.getAttribute('data-index'),10), btn.getAttribute('data-matriz')||'');
+    }
+    if (btn.classList.contains('delete')){
+      openAnimalEditor(btn.getAttribute('data-source'), parseInt(btn.getAttribute('data-index'),10), btn.getAttribute('data-matriz')||'');
+      deleteAnimalEditor();
+    }
+  };
+  byId('launchTableBody').onclick=function(e){
+    var btn = e.target;
+    if (btn && btn.classList.contains('edit')){
+      openAnimalEditor(btn.getAttribute('data-source'), parseInt(btn.getAttribute('data-index'),10), btn.getAttribute('data-matriz')||'');
+    }
+  };
+  byId('aeClose').onclick=closeAnimalEditor;
+  byId('aeCancelBtn').onclick=closeAnimalEditor;
+  byId('aeSaveBtn').onclick=saveAnimalEditor;
+  byId('aeDeleteBtn').onclick=deleteAnimalEditor;
+  byId('animalEditOverlay').onclick=function(e){ if (e.target===this) closeAnimalEditor(); };
+}
+
+function bindJsonEvents(){
+  byId('btnSaveJson').onclick=function(){
+    if (!appState.gData.length&&!appState.mnData.length){ showToast('Nenhum dado para salvar. Carregue uma planilha primeiro.','warn'); return; }
+    exportFazendaJSON();
+  };
+  byId('btnLoadJson').onclick=function(){ byId('fileJsonLoad').click(); };
+  byId('fileJsonLoad').onchange=function(){
+    if (!this.files||!this.files[0]) return;
+    var f=this.files[0]; this.value='';
+    importFazendaJSON(f);
+  };
+}
+
+// ─────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────
+function init(){
+  if(window.Chart){Chart.defaults.color='#8b949e';
+  Chart.defaults.font.family="'DM Mono', monospace";
+  Chart.defaults.font.size=11;
+  Chart.defaults.animation=false;}
+
+  loadState();
+  reloadCiclo(false);
+  ensureRowIds();
+  bindEvents();
+  bindCampoEvents();
+  bindAnimalSearchEvents();
+  bindJsonEvents();
+  fillFilters();
+  applyFilters();
+  renderLancamentos();
+  renderMN();
+  renderComparativo();
+  renderCadastrosInfo();
+
+  setTimeout(function(){ if(byId('lcMatriz')) byId('lcMatriz').focus(); }, 150);
+}
+
+init();
+</script>
+</body>
+</html>
+
