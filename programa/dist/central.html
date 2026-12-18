@@ -5,10 +5,10 @@
 <div class=row><select aria-label="Fazenda" id=farm></select><button onclick="newFarm()">+ Fazenda</button></div>
 </div></header>
 <main><div id=mode></div><div id=sync role=status></div>
-<div id=actions><button class=primary onclick="animal()">+ Animal</button><button onclick="eventForm('IATF')">Reprodução</button><button onclick="eventForm('Parto')">Parto</button><button onclick="eventForm('Desmama')">Desmama</button></div>
-<div class=tiles id=stats></div>
+<div class="row bulk"><button class=primary onclick="lotForm()">+ Cadastro em lote</button><a href="modelo.xlsx" download>Modelo Excel ↓</a></div><div id=actions><button class=primary onclick="animal()">+ Animal</button><button onclick="eventForm('IATF')">Reprodução</button><button onclick="eventForm('Parto')">Parto</button><button onclick="eventForm('Desmama')">Desmama</button></div>
+<details id=analytics open><summary>Indicadores e filtros</summary><div class=grid2><select aria-label="Lote" id=lot onchange="list()"></select><select id=sire aria-label="Touro" onchange="list()"></select><select id=staff aria-label="Técnico" onchange="list()"></select><button onclick="clearPanel()">Limpar filtros</button><label>IA a partir de<input type=date id=fromIA onchange="list()"></label><label>IA até<input type=date id=toIA onchange="list()"></label></div><div id=metrics></div><small>Período, touro e técnico selecionam as matrizes com IA correspondente. As situações são atuais. Toque na barra para abrir a lista.</small></details><div class=tiles id=stats></div>
 <section id=panel></section>
-<article><div class=row><input type=search placeholder="Brinco, RFID, mãe ou lote" aria-label="Buscar animal" id=query oninput="list()"><select aria-label="Situação" id=filter onchange="list()"></select><select id=lot aria-label="Lote" onchange="list()"></select></div><div id=count></div><div id=rows></div></article>
+<article id=base><div class=row><input type=search placeholder="Brinco, RFID, mãe ou lote" aria-label="Buscar animal" id=query oninput="list()"><select aria-label="Situação" id=filter onchange="list()"></select></div><div id=count></div><div id=rows></div></article>
 <details><summary>Importar e exportar dados</summary>
 <p>Use JSON do Campo, DATA CORE, Ciclo ou backup Central V1.3 com eventos. Para CSV, use o modelo abaixo, em UTF-8, separado por ponto e vírgula. Revise os registros antes de confirmar.</p>
 <input type=file id=file accept=".json,.csv" onchange="readFile(this)">
@@ -20,5 +20,5 @@
 <button onclick="login()">Entrar</button> <button onclick="login(true)">Criar conta</button> <button onclick="logout()">Sair</button><p id=account></p>
 <button class=primary onclick="syncNow()">Sincronizar agora</button> <button onclick="versions()">Versões</button><div id=versions></div>
 <p>Ao sair, o rebanho permanece neste navegador para trabalhar sem sinal. Use um aparelho de confiança. A primeira conta vinculada fica associada à base local.</p></details>
-<footer>REPROGEN · Ciclo 2.0　|　Faça um backup antes de limpar o navegador.</footer></main><dialog id=box></dialog>
-<script src="app.js"></script></body></html>
+<footer>REPROGEN · Ciclo 2.1　|　Faça um backup antes de limpar o navegador.</footer></main><dialog id=box></dialog>
+<script src="lote.js"></script><script src="app.js"></script></body></html>
