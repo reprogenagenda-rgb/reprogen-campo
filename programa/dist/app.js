@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';'), norm=v=>String(v??'').trim().toUpperCase(),today=()=>new Date().toLocaleDateString('sv-SE'),br=d=>d?d.split('-').reverse().join('/'):'',days=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000)
 const key='rp-ciclo-v2',schema='REPROGEN_CICLO_1', kinds=['D0','IATF','Monta natural','DG','DG final','Parto','Desmama','Perda','Pesagem'],results=['Prenha','Vazia','Perda','Sem DG'],types=['Matriz','Novilha','Bezerro','Outro']
 const demo={name:'Demonstração',demo:true,animals:[{id:'001',sex:'F',type:'Matriz',lot:'Lote 1',events:[{kind:'Parto',date:'2026-03-10'}]},{id:'012',sex:'M',type:'Bezerro',mother:'001',birth:'2026-03-10',weight:32,events:[]},{id:'035',type:'Novilha',sex:'F',events:[{kind:'IATF',date:'2026-09-14'},{kind:'DG',date:'2026-10-16',result:'Prenha'}]},{id:'080',sex:'F',type:'Matriz',events:[{kind:'IATF',date:'2026-11-30'}]}]}
-const desktop=location.pathname.endsWith('central.html')
+const desktop=location.pathname.endsWith('indicadores.html')
 let raw=localStorage.getItem(key),state=JSON.parse(raw||'null')||{farms:[demo],meta:{},owner:''}
 let db=state.farms,idx=Math.max(0,db.findIndex(f=>f.name===sessionStorage.getItem('farm'))),cur=()=>db[idx],animals=()=>cur().animals
 function check(ok,msg){if(!ok)throw Error(msg)}
