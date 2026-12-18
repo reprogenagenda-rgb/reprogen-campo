@@ -1,0 +1,13 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#083b32">
+<title>REPROGEN • Curral</title><link rel="icon" href="../icon192.png"><link rel="stylesheet" href="../app.css"><link rel="stylesheet" href="../rotina.css"><link rel="manifest" href="./manifest.webmanifest"></head>
+<body class="coleta"><header><div><nav><b>REPROGEN</b><span>CURRAL</span><button id=connection onclick="openSync()">Conta</button></nav>
+ <div class=row><select id=farm aria-label="Fazenda"></select><button onclick="newFarm()">+ Fazenda</button></div>
+ </div></header><main><div id=mode></div><div id=sync role=status></div><div id=work></div><div hidden><input id=query><select id=filter></select><select id=lot></select><select id=sire></select><select id=staff></select><input id=fromIA><input id=toIA></div>
+ <details id=register><summary>Cadastros e cópias</summary><p><button onclick="animal()">Novo animal</button> <button onclick="lotForm()">Cadastro em lote</button></p><p><button onclick="download()">Backup JSON</button> <a href="../modelo.xlsx" download>Modelo Excel</a></p><label>Importar JSON ou CSV<input type=file accept=".json,.csv" onchange="readFile(this)"></label></details><details id=access><summary>Conta e sincronização</summary>
+<p>Use a mesma conta Supabase no celular e no computador. Entre antes de sair para o campo. Quando a rede voltar, abra o aplicativo e entre novamente se necessário.</p>
+<label>E-mail<input id=email type=email autocomplete=username></label><label>Senha<input id=pass type=password autocomplete=current-password></label>
+<button onclick="login()">Entrar</button> <button onclick="login(true)">Criar conta</button> <button onclick="logout()">Sair</button><p id=account></p>
+<button class=primary onclick="syncNow()">Sincronizar agora</button> <button onclick="versions()">Versões</button><div id=versions></div>
+<p>Ao sair, o rebanho permanece neste navegador para trabalhar sem sinal. Use um aparelho de confiança. A primeira conta vinculada fica associada à base local.</p></details>
+<footer><button id=install onclick="installApp()">Instalar</button><p>REPROGEN · Curral 3.0 · Versão de teste</p></footer></main>
+ <dialog id=box></dialog><script src="../lote.js"></script><script src="../rotina.js"></script><script src="../motor.js"></script></body></html>
