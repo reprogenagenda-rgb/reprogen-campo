@@ -53,22 +53,27 @@ function render(){
  $('farm').innerHTML=opts(db.map(f=>f.name),cur().name)
  $('mode').textContent=cur().demo?'Dados fictícios para teste • Crie uma fazenda para iniciar':'Dados locais • '+cur().name
  $('lot').innerHTML=opts(['Todos os lotes',...new Set(animals().map(a=>a.lot).filter(Boolean))],$('lot').value)
+ let allIA=animals().flatMap(a=>a.events.filter(e=>e.kind==='IATF'))
+ for(let [id,k,t] of [['sire','bull','Todos os touros'],['staff','operator','Todos os técnicos']])$(id).innerHTML=opts([t,...new Set(allIA.map(e=>norm(e[k])).filter(Boolean))],$(id).value)
  showSync()
  let states=[...new Set(animals().map(situacao))]
  $('filter').innerHTML=opts(['Todos',...states],$('filter').value)
  list()
 }
-$('farm').onchange=()=>{idx=$('farm').selectedIndex;sessionStorage.setItem('farm',cur().name);$('lot').value='Todos os lotes';$('query').value='';$('filter').value='Todos';render()}
+$('farm').onchange=()=>{idx=$('farm').selectedIndex;sessionStorage.setItem('farm',cur().name);for(let id of ['sire','staff','fromIA','toIA'])$(id).value='';$('lot').value='Todos os lotes';$('query').value='';$('filter').value='Todos';render()}
 function list(){
  let q=norm($('query').value),s=$('filter').value
- $('stats').innerHTML=['Todos','Prenha','Aguardando DG','Ao pé'].map((x,i)=>'<button class="'+(s===x?'active':'')+'" onclick="selectState(this.dataset.s)" data-s="'+x+'"><strong>'+animals().filter(a=>!i||situacao(a)===x).length+'</strong>'+['Animais','Prenhas','Aguardando DG','Crias ao pé'][i]+'</button>').join('')
- let visible=animals().filter(a=>$('lot').selectedIndex<=0||a.lot===$('lot').value)
+ let visible=filtered(animals().filter(a=>$('lot').selectedIndex<=0||a.lot===$('lot').value))
+ metrics(visible)
+ if(!desktop)$('headline').innerHTML=['Todos','Aguardando DG','Prenha'].map((x,i)=>'<button data-s="'+x+'" onclick="selectState(this.dataset.s)">'+['TOTAL','DG PEND.','PRENHA'][i]+'<strong>'+visible.filter(a=>!i||situacao(a)===x).length+'</strong></button>').join('')
+ $('stats').innerHTML=['Todos','Prenha','Aguardando DG','Ao pé'].map((x,i)=>'<button class="'+(s===x?'active':'')+'" onclick="selectState(this.dataset.s)" data-s="'+x+'"><strong>'+visible.filter(a=>!i||situacao(a)===x).length+'</strong>'+['Animais','Prenhas','Aguardando DG','Crias ao pé'][i]+'</button>').join('')
+
  dashboard(visible)
  let set=new Set(visible)
  $('rows').innerHTML=animals().map((a,i)=>set.has(a)&&(s==='Todos'||situacao(a)===s)&&norm([a.id,a.rfid,a.mother,a.lot].join(' ')).includes(q)?'<button class=item onclick="card('+i+')"><div><strong>'+esc(a.id)+'</strong><small>'+esc([a.type,a.sex,a.lot,a.mother?'Mãe '+a.mother:''].filter(Boolean).join(' · '))+'</small></div>'+(desktop?columns(a):'')+'<span>'+esc(situacao(a))+'</span></button>':'').join('')||'<p>Nenhum animal nesta seleção.</p>'
  $('count').textContent=$('rows').querySelectorAll('.item').length+' na lista · '+animals().length+' na fazenda'
 }
-function selectState(s){if(![...$('filter').options].some(o=>o.value===s))$('filter').add(new Option(s));$('filter').value=s;$('query').value='';list()}
+function selectState(s){if(![...$('filter').options].some(o=>o.value===s))$('filter').add(new Option(s));$('filter').value=s;$('query').value='';list();$('base').scrollIntoView?.()}
 function modal(title,body,fn,label='Salvar'){
  let b=$('box');b.innerHTML='<form><div class=row><h2>'+esc(title)+'</h2><button type=button onclick="$(\'box\').close()">Fechar</button></div>'+body+'<p id=notice role=alert></p>'+(fn?'<button class=primary>'+label+'</button>':'')+'</form>'
  b.firstChild.onsubmit=e=>{e.preventDefault();try{fn?.(Object.fromEntries(new FormData(e.target)))}catch(err){$('notice').textContent=err.message}}
@@ -90,7 +95,7 @@ function card(i){
  modal('Brinco '+a.id,'<span>'+esc(situacao(a))+'</span><p>'+esc([a.type,a.sex,a.breed,a.lot,a.rfid&&'RFID '+a.rfid,a.mother&&'Mãe '+a.mother,a.father&&'Pai '+a.father,a.birth&&'Nascimento '+br(a.birth),a.weight&&a.weight+' kg'].filter(Boolean).join(' · '))+'</p>'+
  (kids.length?'<p>Crias vinculadas • '+kids.map(c=>'<button type=button onclick="card('+animals().indexOf(c)+')">'+esc(c.id)+'</button>').join(' ')+'</p>':'')+
  (w?'<p>Desmama aos '+days(a.birth,w.date)+' dias'+(a.weight?' · Ganho diário '+((w.kg-a.weight)/days(a.birth,w.date)).toFixed(3)+' kg':'')+'</p>':'')+
- summaryAnimal(a)+'<button type=button onclick="animal('+i+')">Editar ficha</button> <button type=button onclick="eventForm(\''+(a.type==='Bezerro'&&!w?'Desmama':(a.sex==='M'||a.type==='Bezerro')?'Pesagem':'IATF')+'\','+i+')">Registrar manejo</button><h3>Histórico</h3>'+ordered(a).reverse().map(e=>'<hr><strong>'+br(e.date)+' · '+esc(e.kind)+'</strong><p>'+esc([e.result,e.dest,e.bull,e.operator,e.protocol,e.ecc&&'ECC '+e.ecc,e.device,e.cyclic,e.induction,e.order,e.batch,e.center,e.heat,e.gnrh,e.kg&&e.kg+' kg',e.outcome,e.note].filter(Boolean).join(' · '))+'</p><button type=button onclick="cancelEvent('+i+','+a.events.indexOf(e)+')">Estornar</button>').join('')+(a.cancelled||[]).map(c=>'<p>Estorno • '+esc(c.event.kind)+' • '+esc(c.reason)+'</p>').join(''))
+ infoBlock(a,serviceInfo(a,today()))+summaryAnimal(a)+'<button type=button onclick="animal('+i+')">Editar ficha</button> <button type=button onclick="eventForm(\''+(a.type==='Bezerro'&&!w?'Desmama':(a.sex==='M'||a.type==='Bezerro')?'Pesagem':'IATF')+'\','+i+')">Registrar manejo</button><h3>Histórico</h3>'+ordered(a).reverse().map(e=>'<hr><strong>'+br(e.date)+' · '+esc(e.kind)+'</strong><p>'+esc([e.result,e.dest,e.bull,e.operator,e.protocol,e.ecc&&'ECC '+e.ecc,e.device,e.cyclic,e.induction,e.order,e.batch,e.center,e.heat,e.gnrh,e.kg&&e.kg+' kg',e.outcome,e.note].filter(Boolean).join(' · '))+'</p><button type=button onclick="cancelEvent('+i+','+a.events.indexOf(e)+')">Estornar</button>').join('')+(a.cancelled||[]).map(c=>'<p>Estorno • '+esc(c.event.kind)+' • '+esc(c.reason)+'</p>').join(''))
 }
 function cancelEvent(i,j){
  let e=animals()[i].events[j]
@@ -104,8 +109,10 @@ function cancelEvent(i,j){
 function eventForm(k,i){
  let pool=animals().filter(a=>k==='Pesagem'?true:k==='Desmama'?a.birth&&!wean(a)&&a.type==='Bezerro':a.sex==='F'&&a.type!=='Bezerro')
  let a=pool.includes(animals()[i])?animals()[i]:pool[0]
- modal('Registrar manejo',sel('kind','Manejo',kinds,k)+(a?'<label>Brinco<input name=id list=ids required value="'+esc(pool.includes(animals()[i])||pool.length===1?a.id:'')+'"><datalist id=ids>'+opts(pool.map(x=>x.id))+'</datalist></label>'+field('date','Data',today(),'date',true)+
- (k==='Parto'?sel('outcome','Resultado',['Nascido vivo','Natimorto'])+field('calf','Brinco da cria viva')+sel('sex','Sexo da cria',['F','M'])+field('kg','Peso ao nascer (kg)','','number')+field('bull','Pai'):['Pesagem','Desmama'].includes(k)?field('kg','Peso (kg)','','number',true):k.startsWith('DG')?sel('result','Diagnóstico',results,'Sem DG')+sel('dest','Destino',['','Reimplante','Boi','Descarte']):k==='D0'?field('protocol','Protocolo')+field('ecc','ECC')+field('device','Dispositivo / uso')+field('cyclic','Ciclicidade')+field('induction','Indução'):k==='Perda'?'':field('bull','Touro')+field('operator','Inseminador / responsável')+(k==='IATF'?field('order','Ordem da IATF')+field('gestation','Gestação estimada (dias)',285,'number',true)+field('batch','Partida')+field('center','Central')+field('heat','Cio')+field('gnrh','GnRH'):''))+field('note','Observações'):'<p>Sem animais elegíveis. Para desmamar, cadastre a cria com data de nascimento. Para reprodução, selecione uma fêmea adulta ou novilha.</p>'),!a?null:d=>change(f=>{
+ let pref=serviceKey()+'-'+k,defaults=JSON.parse(sessionStorage.getItem(pref)||'{}')
+ let next=false
+ modal('Registrar manejo',sel('kind','Manejo',kinds,k)+(a?'<label>Brinco<input name=id list=ids required value="'+esc(pool.includes(animals()[i])?a.id:'')+'"><datalist id=ids>'+opts(pool.map(x=>x.id))+'</datalist></label>'+field('date','Data',defaults.date||today(),'date',true)+ '<div id=profile></div>'+
+ (k==='Parto'?sel('outcome','Resultado',['Nascido vivo','Natimorto'])+field('calf','Brinco da cria viva')+sel('sex','Sexo da cria',['F','M'])+field('kg','Peso ao nascer (kg)','','number')+field('bull','Pai'):['Pesagem','Desmama'].includes(k)?field('kg','Peso (kg)','','number',true):k.startsWith('DG')?sel('result','Diagnóstico',results,'Sem DG')+sel('dest','Destino',['','Reimplante','Boi','Descarte']):k==='D0'?field('protocol','Protocolo')+field('ecc','ECC')+field('device','Dispositivo / uso')+field('cyclic','Ciclicidade')+field('induction','Indução')+field('indProtocol','Protocolo de indução')+field('manufacturer','Fabricante do protocolo')+field('order','Ordem IATF'):k==='Perda'?'':field('bull','Touro')+field('operator','Inseminador / responsável')+(k==='IATF'?field('order','Ordem da IATF')+field('gestation','Gestação estimada (dias)',285,'number',true)+field('batch','Partida')+field('center','Central')+field('heat','Cio')+field('gnrh','GnRH'):''))+field('note','Observações')+(['D0','IATF','DG','DG final','Monta natural'].includes(k)?'<label class=again><input name=repeat type=checkbox '+(defaults.repeat?'checked':'')+'> Salvar e abrir próxima matriz</label>':''):'<p>Sem animais elegíveis. Para desmamar, cadastre a cria com data de nascimento. Para reprodução, selecione uma fêmea adulta ou novilha.</p>'),!a?null:d=>{let sticky={};change(f=>{
  let m=f.animals.find(x=>norm(d.id)&&(norm(x.id)===norm(d.id)||norm(x.rfid)===norm(d.id)));check(m&&pool.some(x=>x.id===m.id),'Confira o brinco e a categoria.')
  if(d.dest)check(['Vazia','Perda'].includes(d.result),'Confira o destino para esse DG.')
  if(k==='Parto'){
@@ -115,8 +122,16 @@ function eventForm(k,i){
  f.animals.push({id:norm(d.calf),mother:m.id,father:d.bull,birth:d.date,sex:d.sex,type:'Bezerro',weight:d.kg,lot:m.lot,events:[]})
  }else check(!norm(d.calf),'Retire o brinco para natimorto.')
  }
- delete d.id;m.events.push(d)
- }))
+ if(k==='IATF')d.context=serviceInfo(m,d.date)
+ next=!!d.repeat
+ for(let key of ['repeat','date','protocol','manufacturer','device','bull','operator','center','batch','gestation'])if(d[key]&&next)sticky[key]=d[key]
+ delete d.repeat;delete d.id;m.events.push(d)
+ })
+ sessionStorage.setItem(pref,JSON.stringify(sticky))
+ if(next){eventForm(k);$('box').firstChild.elements.id.focus()}
+ })
+ let fields=$('box').firstChild.elements
+ if(fields&&a){for(let [key,value] of Object.entries(defaults))if(fields[key]&&key!=='repeat')fields[key].value=value;intelligent(pool,k)}
  $('box').querySelector('select').onchange=e=>eventForm(e.target.value,i)
 }
 function pack(f){return {schema,farms:[f]}}
@@ -303,6 +318,7 @@ function rates(arr){
  let active=null
  for(let e of ordered(a)){
  if(e.kind==='IATF'){
+ if(!matchesIA(e)){active=null;continue}
  let name=norm(e.bull)||'Sem touro informado'
  if(!bulls.has(name))bulls.set(name,[])
  active={date:e.date};bulls.get(name).push(active)
