@@ -1,0 +1,20 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#083b32">
+<title>REPROGEN • Gestão</title><link rel="icon" href="../icon192.png"><link rel="stylesheet" href="../app.css"><link rel="stylesheet" href="../rotina.css"><link rel="manifest" href="./manifest.webmanifest"></head>
+<body class="desktop gestao"><header><div><nav><b>REPROGEN</b><span>GESTÃO</span><button id=connection onclick="openSync()">Conta</button></nav>
+ <div class=row><select id=farm aria-label="Fazenda"></select><button onclick="newFarm()">+ Fazenda</button></div>
+ </div></header><main><div id=mode></div><div id=sync role=status></div><div id=work></div><h2>Indicadores do rebanho</h2><details id=analytics open><summary>Indicadores e filtros</summary><div class=grid2><select aria-label="Lote" id=lot onchange="list()"></select><select id=sire aria-label="Touro" onchange="list()"></select><select id=staff aria-label="Técnico" onchange="list()"></select><button onclick="clearPanel()">Limpar filtros</button><label>IA a partir de<input type=date id=fromIA onchange="list()"></label><label>IA até<input type=date id=toIA onchange="list()"></label></div><div id=metrics></div><small>Período, touro e técnico selecionam as matrizes com IA correspondente. As situações são atuais. Toque na barra para abrir a lista.</small></details><div class=tiles id=stats></div>
+<section id=panel></section>
+<article id=base><div class=row><input type=search placeholder="Brinco, RFID, mãe ou lote" aria-label="Buscar animal" id=query oninput="list()"><select aria-label="Situação" id=filter onchange="list()"></select></div><div id=count></div><div id=rows></div></article>
+<details><summary>Importar e exportar dados</summary>
+<p>Use JSON do Campo, DATA CORE, Ciclo ou backup Central V1.3 com eventos. Para CSV, use o modelo abaixo, em UTF-8, separado por ponto e vírgula. Revise os registros antes de confirmar.</p>
+<input type=file id=file accept=".json,.csv" onchange="readFile(this)">
+<p><button onclick="download()">Backup JSON</button> <button onclick="csv()">Relatório CSV</button> <button onclick="template()">Modelo CSV</button></p>
+<small>Reimportações idênticas são ignoradas. Divergências bloqueiam o arquivo. Guarde o original.</small></details>
+<button onclick="lotForm()">Cadastrar lote por planilha</button> <a href="../modelo.xlsx" download>Modelo Excel</a><details id=access><summary>Conta e sincronização</summary>
+<p>Use a mesma conta Supabase no celular e no computador. Entre antes de sair para o campo. Quando a rede voltar, abra o aplicativo e entre novamente se necessário.</p>
+<label>E-mail<input id=email type=email autocomplete=username></label><label>Senha<input id=pass type=password autocomplete=current-password></label>
+<button onclick="login()">Entrar</button> <button onclick="login(true)">Criar conta</button> <button onclick="logout()">Sair</button><p id=account></p>
+<button class=primary onclick="syncNow()">Sincronizar agora</button> <button onclick="versions()">Versões</button><div id=versions></div>
+<p>Ao sair, o rebanho permanece neste navegador para trabalhar sem sinal. Use um aparelho de confiança. A primeira conta vinculada fica associada à base local.</p></details>
+<footer><button id=install onclick="installApp()">Instalar</button><p>REPROGEN · Gestão 3.0 · Versão de teste</p></footer></main>
+ <dialog id=box></dialog><script src="../lote.js"></script><script src="../rotina.js"></script><script src="../motor.js"></script></body></html>
