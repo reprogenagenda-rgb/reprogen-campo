@@ -19,7 +19,7 @@ function device(path='/'){
  return src=>vm.runInContext(src,ctx)
 }
 async function test(){
- let a=device(),b=device('/central.html')
+ let a=device(),b=device('/indicadores.html')
  a("newFarm();submit({name:'Teste'});animal();submit({id:'001',sex:'F',type:'Matriz',rfid:'000111'})")
  a("eventForm('IATF');submit({kind:'IATF',id:'000111',date:'2025-01-01',bull:'ABC'})")
  offline=true;await a('syncNow()');assert(a('state.meta["@TESTE"].pending'));offline=false
@@ -39,7 +39,7 @@ async function test(){
  a("eventForm('Desmama');submit({kind:'Desmama',id:'002',date:'2026-05-01',kg:204})")
  a("eventForm('IATF');submit({kind:'IATF',id:'001',date:'2026-06-01'})")
  await a('syncNow()');await a('syncNow()');assert.equal(net.length,3)
- let c=device('/central.html');await c('syncNow()');c('idx=1;render()')
+ let c=device('/indicadores.html');await c('syncNow()');c('idx=1;render()')
  assert.equal(c('situacao(animals()[1])'),'Desmamado');assert.equal(c('situacao(animals()[0])'),'Aguardando DG')
  assert.equal(c("parseCSV(head+'\\nF;0001;F;Matriz;A;;;;IATF;2026-01-10;T;;')[0].animals[0].id"),'0001')
  c("preview({_schema:'REPROGEN_CAMPO',animals:{'001':{context:{propriedade:'X'},iatf:{dataIATF:'03/05/2026'},dg:{dataDG:'2026-06-10',resultado:'prenha',dgFinal:'0'}}}});submit()")
