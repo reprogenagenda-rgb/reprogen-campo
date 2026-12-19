@@ -8,7 +8,7 @@
    continuar abrindo a versao antiga em cache.
    ============================================================ */
 
-var CACHE_VERSION = 'v2';                 /* <-- BUMPAR A CADA DEPLOY */
+var CACHE_VERSION = 'v3';                 /* <-- BUMPAR A CADA DEPLOY */
 var CACHE_NAME = 'reprogen-' + CACHE_VERSION;
 
 /* Caminhos relativos ao escopo (funciona em https://usuario.github.io/repo/) */
