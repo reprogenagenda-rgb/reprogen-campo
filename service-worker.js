@@ -8,8 +8,8 @@
    continuar abrindo a versao antiga em cache.
    ============================================================ */
 
-var CACHE_VERSION = 'v2';                 /* <-- BUMPAR A CADA DEPLOY */
-var CACHE_NAME = 'reprogen-' + CACHE_VERSION;
+var CACHE_VERSION = 'v3';                 /* <-- BUMPAR A CADA DEPLOY */
+var CACHE_NAME = 'reprogen-campo-' + CACHE_VERSION;
 
 /* Caminhos relativos ao escopo (funciona em https://usuario.github.io/repo/) */
 var PRECACHE = [
@@ -50,7 +50,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        if (key.indexOf('reprogen-') === 0 && key !== CACHE_NAME) {
+        if (key.indexOf('reprogen-campo-') === 0 && key !== CACHE_NAME) {
           return caches.delete(key);
         }
         return null;
@@ -68,12 +68,13 @@ self.addEventListener('fetch', function (event) {
   var req = event.request;
   if (req.method !== 'GET') return;
 
-  var sameOrigin = req.url.indexOf(self.location.origin) === 0;
+  var sameOrigin = req.url.startsWith(self.registration.scope);
   if (!sameOrigin) return; /* deixa fontes/CDN passarem direto */
 
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req).then(function (res) {
+        if (!res.ok) throw new Error('Offline');
         var copy = res.clone();
         caches.open(CACHE_NAME).then(function (c) { c.put('./index.html', copy); });
         return res;
