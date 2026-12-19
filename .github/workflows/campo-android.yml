@@ -1,0 +1,25 @@
+name: Campo Android
+on:
+  push:
+    branches: ['campo/consulta-e-partos']
+    paths: ['android/**', '.github/workflows/campo-android.yml', 'index.html']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar e verificar
+        run: |
+          set -eu
+          node teste.cjs
+          yes | sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          if test -f android/Main.java; then bash android/build.sh; else exit 0; fi
+      - if: ${{ hashFiles('out/Campo-unsigned.apk') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Campo-Android
+          path: out/Campo-unsigned.apk
+          if-no-files-found: error
