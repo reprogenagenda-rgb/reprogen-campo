@@ -11,7 +11,7 @@
 -->
 
 <!--
-  REPROGEN CAMPO PWA V1.0.2 — STATUS PELA IATF VIGENTE
+  REPROGEN CAMPO 1.2.0 — STATUS PELA IATF VIGENTE
   Regra (Tomaz Maia): nao se faz IATF nova sem DG anterior -> a IATF VIGENTE (mais recente
   por data) define o status; DG anterior vira historico. Codigos de campo:
   1=prenha; 0=vazia; 0D=vazia+DESCARTE; 0B=vazia+BOI; branco/SDG/FALTOU/N VEIO = PENDENTE.
@@ -35,7 +35,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180x180.png">
 <link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152x152.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192x192.png">
-<title>REPROGEN CAMPO PWA V1.0.2</title>
+<title>REPROGEN CAMPO 1.2.0</title>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script>/* XLSX.js 0.18.5 — inline offline */
 /*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
@@ -402,7 +402,7 @@ tr:last-child td{border-bottom:none}
 <body>
 
 <div class="topbar">
-  <div><div class="logo">REPROGEN</div><div class="ver">PWA V1.0.2</div></div>
+  <div><div class="logo">REPROGEN</div><div class="ver">CAMPO 1.2.0</div></div>
   <div class="kpis">
     <div class="kchip"><span>TOTAL</span><b id="kTotal">0</b></div>
     <div class="kchip"><span>DG PEND</span><b id="kPend">0</b></div>
@@ -430,7 +430,7 @@ tr:last-child td{border-bottom:none}
 #cpMsg,#cpStatus{color:#ffcc77;white-space:pre-line}
 .cp [hidden]{display:none!important}
 </style>
-<div class="cp row"><button id="cpRead">Consulta rápida</button><button class="go" id="cpNew">Lançar parto</button></div>
+<div class="cp row"><button id="centralOpen">↓ Baixar da Central</button></div><div class="cp row"><button id="cpRead">Consulta rápida</button><button class="go" id="cpNew">Lançar parto</button></div>
 <dialog class="cp" id="cpBox">
 <header><strong id="cpTitle"></strong><button style="width:auto;font-size:14px" id="cpClose">Fechar</button></header>
 <div id="cpSearch">
@@ -844,8 +844,16 @@ tr:last-child td{border-bottom:none}
 
 <!-- ══ BASE ══ -->
 <div id="pane-base" class="pane">
+<details class="cp" id="centralPanel" open style="margin:12px;padding:14px;background:#102638;border-radius:15px">
+<summary style="font-weight:bold;color:#71e7af">Baixar da Central</summary>
+<small>Entre com a conta usada na Central para consultar suas fazendas. O download acrescenta animais e mantém os cadastros e manejos deste aparelho.</small>
+<label>E-mail da Central<input type="email" id="centralEmail" autocomplete="username" autocapitalize="none"></label>
+<label>Senha<input type="password" id="centralPass" autocomplete="current-password"></label>
+<button class="go" id="centralGet">Buscar fazendas e baixar</button>
+<p id="centralStatus" style="margin-top:10px;color:#ffcf81" role="status"></p>
+</details>
 <details class="cp" id="cloud-panel" style="margin:12px;padding:12px;background:#101d2c;border-radius:14px">
-<summary>☁ Cópias na nuvem por fazenda</summary>
+<summary>Cópias do Campo • avançado</summary>
 <small>Use sua conta confirmada do Supabase do Campo. Cada envio cria uma versão dos animais da fazenda. A cópia inclui os partos. Não inclui listas gerais nem o Resumo do Dia. Este aparelho mantém a base local ao sair.</small>
 <small><a style="color:#71e7af" href="https://supabase.com/dashboard/project/wvllsdbpujfzpnwincot/settings/api-keys" target="_blank" rel="noopener noreferrer">Ver chave publicável no Supabase</a> • use somente sb_publishable_</small>
 <label>Chave pública do projeto Campo<input id="cloud-key" placeholder="sb_publishable_…" autocomplete="off"></label>
@@ -1172,6 +1180,42 @@ tr:last-child td{border-bottom:none}
 <script>
 (function(){
 'use strict';
+// O JSON exportado continua completo. Apenas a cópia local usa um dicionário.
+function campoEncode(s){
+  const words=[],ids=new Map();
+  function code(w){
+    if(!ids.has(w)){ids.set(w,words.length);words.push(w);}
+    return ids.get(w);
+  }
+  for(const [k,a] of Object.entries(s.animals)){
+    if(!Array.isArray(a.central)||!a.context?.propriedade)continue;
+    const data=a.central.map((x,i)=>[0,2,3,4,5,7].includes(i)&&typeof x==='string'?code(x):x);
+    const prop=a.context.propriedade;
+    a._cp=[code(prop),a.id_visual===k?1:0,...data];
+    if(a.id_visual===k)delete a.id_visual;
+    delete a.central;
+    if(Object.keys(a.context).length===1)delete a.context;
+  }
+  if(words.length)s._dictCampo=words;
+  return JSON.stringify(s);
+}
+function campoDecode(raw){
+  const s=JSON.parse(raw),words=s._dictCampo;
+  if(Array.isArray(words)){
+    for(const [k,a] of Object.entries(s.animals)){
+      if(!Array.isArray(a._cp))continue;
+      const [prop,visual,...data]=a._cp;
+      a.context=a.context||{propriedade:words[prop]};
+      if(visual)a.id_visual=k;
+      a.central=data.map((x,i)=>[0,2,3,4,5,7].includes(i)&&typeof x==='number'?words[x]:x);
+      delete a._cp;
+    }
+    delete s._dictCampo;
+  }
+  return s;
+}
+window.campoDecode=campoDecode;
+
 var LS_KEY='reprogen_v10';
 var store=loadStore();
 if(!store.animals)store.animals={};
@@ -1197,7 +1241,7 @@ if(!store.meta.pendingLink)store.meta.pendingLink=null;
 
 /* ══ Store + Quota fix ═══════════════════════ */
 function loadStore(){
-  try{ var r=localStorage.getItem(LS_KEY); if(!r)return{animals:{},meta:{createdAt:isoToday()}}; return JSON.parse(r); }
+  try{ var r=localStorage.getItem(LS_KEY); if(!r)return{animals:{},meta:{createdAt:isoToday()}}; var parsed=campoDecode(r);for(const a of Object.values(parsed.animals||{}))if(a.central&&!a.history)a.history=[];return parsed; }
   catch(e){ return{animals:{},meta:{createdAt:isoToday()}}; }
 }
 function saveStore(strict){
@@ -1207,10 +1251,11 @@ function saveStore(strict){
     for(k in a)c[k]=a[k];
     if(c.history&&c.history.length>3)c.history=c.history.slice(-3);
     if(c.editHistory&&c.editHistory.length>30)c.editHistory=c.editHistory.slice(-30);
+    if(c.central&&c.history?.length===0)delete c.history;
     s.animals[id]=c;
   }
   try{
-    localStorage.setItem(LS_KEY,JSON.stringify(s));
+    localStorage.setItem(LS_KEY,campoEncode(s));
     /* Auto-backup reminder every 50 animals */
     var n50=Object.keys(s.animals||{}).length;
     if(!store.meta._lastBackupReminder)store.meta._lastBackupReminder=0;
@@ -1280,12 +1325,13 @@ function findAnimalByAnyId(needle){
 }
 function ensureAnimalIds(a,key){
   if(!a)return null; key=normalizarIdLido(key||a.id||a.id_visual||'');
-  if(!a.id)a.id=key; if(!a.id_visual)a.id_visual=key; if(!a.id_principal)a.id_principal=a.id_visual||key;
+  if(!a.history)a.history=[];if(!a.id)a.id=key; if(!a.id_visual)a.id_visual=key; if(!a.id_principal)a.id_principal=a.id_visual||key;
   if(!a.ids_alternativos)a.ids_alternativos=[];
   return a;
 }
 function resolveIdForUse(value,inputId){
   var raw=normalizarIdLido(value), f=raw?findAnimalByAnyId(raw):null;
+  if(f&&f.animal.central?.[0]==='MACHO'){showMsg('Macho cadastrado. Use a consulta rápida.','warn');return '';}
   if(f&&f.key){ if(inputId)setv(inputId,f.key); ensureAnimalIds(f.animal,f.key); return f.key; }
   return raw;
 }
@@ -1668,7 +1714,7 @@ window.saveD0=saveD0;
    ═════════════════════════════════════════════════════════════════ */
 function makeAnimalKey(prop,id){ return String(prop||'').replace(/^\s+|\s+$/g,'').toUpperCase()+'|'+normId(id); }
 function makeRegistroKey(prop,lote,data,id){ return [prop,lote,data,id].map(function(x){return String(x||'').replace(/^\s+|\s+$/g,'').toUpperCase();}).join('|'); }
-function getLoteAnimal(a){ return String((a.iatf&&a.iatf.lote)||(a.d0&&a.d0.lote)||(a.mn&&a.mn.lote)||'').replace(/^\s+|\s+$/g,''); }
+function getLoteAnimal(a){ return String((a.iatf&&a.iatf.lote)||(a.d0&&a.d0.lote)||(a.mn&&a.mn.lote)||(a.central&&(a.central[5]||a.central[4]))||'').replace(/^\s+|\s+$/g,''); }
 function getPropAnimal(a){ return String((a.context&&a.context.propriedade)||'').replace(/^\s+|\s+$/g,'').toUpperCase(); }
 
 /* ── Busca duplicata: null = ok, ou {scenario,existing,existingId} ── */
@@ -1923,6 +1969,10 @@ function inferState(a){
   if(a.iatf)return'aguardando_dg';
   if(a.mn)return'monta_natural';
   if(a.d0)return'D0';
+  if(a.central){
+    if(a.central[6]&&normDF(a.central[6])>normDF(a.central[9])&&normDF(a.central[6])>normDF(a.central[8]))return 'aguardando_dg';
+    return 'cadastro';
+  }
   return'vazio';
 }
 
@@ -2178,11 +2228,12 @@ function renderTable(){
   var fId=normId(v('fltId')).toLowerCase(),fSt=v('fltStatus');
   var ids=[],id,a,st,tipo;
   for(id in store.animals)ids.push(id);ids.sort();
-  var loteGroups={},loteOrder=[],l;
+  var loteGroups={},loteOrder=[],l,shown=0;
   for(var i=0;i<ids.length;i++){
     id=ids[i]; a=store.animals[id]; st=inferState(a);
     if(fId){var idList=animalIdList(a,id).join(' ').toLowerCase(); if(idList.indexOf(fId)===-1)continue;}
     if(fSt&&st!==fSt)continue;
+    if(++shown>200)continue;
     l=getLoteAnimal(a)||'(sem lote)';
     if(!loteGroups[l]){loteGroups[l]={rows:[],prenha:0,vazia:0,total:0};loteOrder.push(l);}
     loteGroups[l].rows.push(id);
@@ -2194,14 +2245,14 @@ function renderTable(){
     byId('tbody').innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">Sem registros</td></tr>';
     return;
   }
-  var html='',g,rowIds,rowId,tx,li,ri;
+  var html=shown>200?'<tr><td colspan="7">200 de '+shown+' animais • filtre pelo brinco ou use Consulta rápida.</td></tr>':'',g,rowIds,rowId,tx,li,ri;
   for(li=0;li<loteOrder.length;li++){
     l=loteOrder[li]; g=loteGroups[l];
     tx=(g.prenha+g.vazia)>0?Math.round(g.prenha/(g.prenha+g.vazia)*100):0;
     html+='<tr class="lote-group-row"><td colspan="7">'+escH(l)+'<span class="lote-subtotal"> &middot; '+g.total+' anim &middot; '+g.prenha+' prenhas &middot; '+tx+'%</span></td></tr>';
     rowIds=g.rows;
     for(ri=0;ri<rowIds.length;ri++){
-      rowId=rowIds[ri]; a=store.animals[rowId]; st=inferState(a); tipo=a.mn?'MN':'IATF';
+      rowId=rowIds[ri]; a=store.animals[rowId]; st=inferState(a); tipo=a.mn?'MN':a.iatf?'IATF':a.d0?'D0':'—';
       html+='<tr>'+
         '<td>'+escH(rowId)+'</td>'+
         '<td>'+stateBadge(st)+'</td>'+
@@ -2451,7 +2502,7 @@ window.acaoPrenha=function(tipo){
   const farm=a=>getPropAnimal(a)||'Sem propriedade';
   const cover=a=>[a.iatf?.dataIATF,a.mn?.dataCobertura||a.mn?.dataCoberturaEstimada||a.mn?.data].map(normDF).sort().pop();
   function status(a){
-    if(a.parto?.data)return 'Parto registrado';
+    if(a.parto?.data)return 'Parto registrado';if(a.central&&!a.dg&&!a.mn&&!a.iatf&&!a.d0)return a.central[0]+' • '+(inferState(a)==='aguardando_dg'?'Aguardando DG':a.central[2]);
     return a.dg?getDGClassificacao(a).status:inferState(a).replace(/_/g,' ');
   }
   let limit=30;
@@ -2460,11 +2511,11 @@ window.acaoPrenha=function(tipo){
     if(more!==true)limit=30;
     const q=idCmp(normalizarIdLido(v('cpQ'))), f=v('cpFarm'), results=[];
     for(const item of index){
-      if(f && item.farm!==f)continue;
+      if(writing&&item.a.central?.[0]==='MACHO')continue; if(f && item.farm!==f)continue;
       if(!q||item.ids.some(t=>t.includes(q))||item.lot.includes(q))results.push(item);
     }
     results.sort((x,y)=>Number(y.ids.includes(q))-Number(x.ids.includes(q)));
-    el('cpCount').textContent=results.length?Math.min(limit,results.length)+' de '+results.length+' matrizes • selecione para abrir':index.length?'Nenhuma matriz encontrada.':'Importe os animais na aba Base ou cadastre pelo D0.';
+    el('cpCount').textContent=results.length?Math.min(limit,results.length)+' de '+results.length+' animais • selecione para abrir':index.length?'Nenhuma matriz encontrada.':'Importe os animais na aba Base ou cadastre pelo D0.';
     el('cpMore').hidden=results.length<=limit;el('cpList').replaceChildren();
     for(const {a,k} of results.slice(0,limit)){
       const b=document.createElement('button'), small=document.createElement('small');
@@ -2493,19 +2544,26 @@ window.acaoPrenha=function(tipo){
     const a=store.animals[k],p=a.parto,base=cover(a),dg=getDGClassificacao(a);
     selected=k;snapshot=localStorage.getItem(LS_KEY);
     el('cpSearch').hidden=true;el('cpDetail').hidden=false;el('cpMsg').textContent='';
-    const lines=['Matriz '+visual(a,k)+' • '+status(a),farm(a)+' / Lote '+(getLoteAnimal(a)||'—'),'RFID '+(a.id_eletronico||a.rfid||'—'),
+    const lines=['Animal '+visual(a,k)+' • '+status(a),farm(a)+' / Lote '+(getLoteAnimal(a)||'—'),'RFID '+(a.id_eletronico||a.rfid||'—'),
       'D0  '+fmtDate(a.d0?.dataD0)+'  •  ECC '+(a.d0?.ecc||'—'),
       'IATF  '+fmtDate(a.iatf?.dataIATF)+'  •  '+(a.iatf?.touro||'—'),
       'Monta natural  '+fmtDate(a.mn?.dataCobertura||a.mn?.dataCoberturaEstimada||a.mn?.data)+'  •  '+(a.mn?.touro||'—'),
       'DG  '+fmtDate(a.dg?.dataDG)+'  •  '+(dg.dg||'—')+'  /  Final '+(dg.dg_final||'—')];
-    if(!p?.data&&dg.binario===1&&base)lines.push('Previsão de parto  '+fmtDate(addDias(base,getGestacaoPadraoAtual()))+' ('+getGestacaoPadraoAtual()+' dias)');
+    if(a.central){
+      const [sexo,nasc,tipo,raca,local,lote,cob,res,data,parto]=a.central;
+      lines.splice(2,0,[sexo,tipo,raca].filter(Boolean).join(' · '),'Nascimento '+nasc+' • '+(local||'—'));
+      if(cob)lines.push('Última cobertura na Central  '+cob);
+      if(data)lines.push('Último DG na Central  '+data+' • '+res);
+      if(parto)lines.push('Último parto na Central  '+parto);
+    }
+    if(!p?.data&&dg.binario===1&&(base||a.central?.[6]))lines.push('Previsão de parto  '+fmtDate(addDias(base||normDF(a.central[6]),getGestacaoPadraoAtual()))+' ('+getGestacaoPadraoAtual()+' dias)');
     for(const b of [...(a.partosAnteriores||[]),p].filter(Boolean)){
       lines.push('Parto  '+fmtDate(b.data)+' • '+(b.tipo||b.sexoBez||''));
       for(const c of b.crias||[])lines.push([c.brinco||'Sem brinco',c.sexo||'Sexo a confirmar',c.condicao].join(' · '));
       if(b.obs)lines.push(b.obs);
     }
     el('cpInfo').textContent=lines.join('\n');
-    form.hidden=!writing||!!p?.data;
+    form.hidden=!writing||!!p?.data||a.central?.[0]==='MACHO';
     if(writing&&p?.data)el('cpMsg').textContent='Parto já lançado neste ciclo. Não será substituído.';
     form.reset();calves();el('cpDay').max=el('cpDay').value=isoToday();box.scrollTop=0;
   }
@@ -2514,7 +2572,7 @@ window.acaoPrenha=function(tipo){
     const a=store.animals[selected],day=v('cpDay'),n=Number(v('cpN')),crias=[];
     const warn=t=>{el('cpMsg').textContent=t;el('cpMsg').scrollIntoView({block:'nearest'});};
     if(!a||!writing||form.hidden||a.parto?.data)return warn('Confira a matriz e o ciclo.');
-    if(!day||normDF(day)!==day||day>isoToday()||day<=(cover(a)||'')||day<(normDF(a.dg?.dataDG)||'')||day<=(normDF(a.partosAnteriores?.slice(-1)[0]?.data)||''))return warn('Confira a data do parto, a cobertura e o DG.');
+    if(!day||normDF(day)!==day||day>isoToday()||day<=(normDF(a.central?.[9])||'')||day<=(normDF(a.central?.[6])||'')||day<=(cover(a)||'')||day<(normDF(a.dg?.dataDG)||'')||day<=(normDF(a.partosAnteriores?.slice(-1)[0]?.data)||''))return warn('Confira a data do parto, a cobertura e o DG.');
     for(let i=0;i<n;i++){
       const brinco=v('cpTag'+i);
       if(brinco&&(crias.some(c=>idCmp(c.brinco)===idCmp(brinco))||index.some(x=>x.farm===farm(a)&&
@@ -2554,6 +2612,88 @@ window.acaoPrenha=function(tipo){
     }
   };
 })();
+function centralAnimal(r){
+  const date=s=>s?s.split('/').reverse().join('-'):'';
+  const a={id_visual:r[8],context:{propriedade:r[0]},history:[],central:[r[1],r[10],r[13],r[14],r[21],r[59],r[61],r[65],r[67],r[69]]};
+  if(r[4])a.id_eletronico=r[4];
+  if(r[61]&&r[67]&&date(r[67])>=date(r[61])&&date(r[69])<date(r[61])){
+    a.dg={resultado:r[65]==='Positivo'?'prenha':r[65]==='Negativo'?'vazia':'sdg',dataDG:date(r[67])};
+  }
+  return a;
+}
+function importCentral(packet,farm,expected,envio){
+  const [cols,rows]=packet;
+  if(cols?.[8]!=='ID Usual'||cols[4]!=='Identificação Eletrônica'||cols[65]!=='Resultado Último DG'||cols[69]!=='Data Último Parto'||!Array.isArray(rows)||!rows.length||rows.length!==expected)throw Error('Confira o formato e a quantidade de animais na Central.');
+  const seen=new Set(),added=Object.create(null), normalized=farm.trim().toUpperCase();
+  const existing=new Map();
+  for(const [k,a] of Object.entries(store.animals)){
+    for(const ref of animalIdList(a,k))existing.set(idCmp(ref),k);
+  }
+  let skip=0;
+  for(const r of rows){
+    if(r.length!==72||!farm||r[0]!==farm||typeof r[8]!=='string'||!r[8].trim()||r[8].trim() in Object.prototype)throw Error('A propriedade ou a identificação não confere. Nada foi alterado.');
+    const k=r[8].trim(),a=centralAnimal(r);
+    a.id_visual=k;a.context.propriedade=normalized;
+    for(const ref of [k,r[4]].filter(Boolean)){
+      const t=idCmp(ref);
+      if(!t||seen.has(t))throw Error('Identificação duplicada na Central. Confira o animal '+k);
+      seen.add(t);
+      if(existing.has(t)&&existing.get(t)!==k)throw Error('O brinco ou RFID de '+k+' já está vinculado a outro cadastro. Nada alterado.');
+    }
+    if(k in store.animals){
+      const b=store.animals[k];
+      if(getPropAnimal(b)!==normalized||idCmp(b.id_eletronico)!==idCmp(a.id_eletronico))throw Error('Conflito de propriedade ou RFID no animal '+k+'. Base mantida.');
+      skip++;continue;
+    }
+    added[k]=a;
+  }
+  const count=rows.length-skip;
+  if(!count)return farm+' • '+skip+' animais já cadastrados. Dados locais mantidos.';
+  if(!confirm(farm+'\nAdicionar '+count+' animais? '+skip+' cadastros existentes serão mantidos.'))return 'Importação cancelada.';
+  const old=store;
+  store={...store,animals:{...store.animals,...added},meta:{...store.meta,ultimaCentral:{fazenda:farm,envio,novos:count,mantidos:skip}}};
+  if(!saveStore(true)){store=old;throw Error('Espaço insuficiente. A base anterior foi mantida.');}
+  return farm+' • '+count+' animais incluídos e '+skip+' mantidos. Consulta disponível offline.';
+}
+(function(){
+ const button=byId('centralGet'),info=byId('centralStatus');
+ byId('centralOpen').onclick=()=>{
+   navTo('base');byId('centralPanel').open=true;
+   byId('centralPanel').scrollIntoView({block:'start'});byId('centralEmail').focus();
+ };
+ button.onclick=async()=>{
+   if(button.disabled)return;
+   const email=v('centralEmail'),password=byId('centralPass').value;
+   if(!email||!password){info.textContent='Informe o e-mail e a senha da Central.';return;}
+   const url='https://wvllsdbpujfzpnwincot.supabase.co/functions/v1/curral-api',headers={'Content-Type':'application/json'};
+   const raw=localStorage.getItem(LS_KEY);
+   button.disabled=true;byId('centralPass').value='';
+   async function api(path,body){
+     const r=await fetch(url+path,{headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(90000)});
+     if(!r.ok)throw Error(path.startsWith('/auth')?'Falha ao entrar. Confira o e-mail e a senha da Central.':'Falha ao consultar a Central ('+r.status+').');
+     return r.json();
+   }
+   try{
+     info.textContent='Entrando na Central…';
+     const auth=await api('/auth/v1/token?grant_type=password',{email,password});
+     if(!auth.access_token)throw Error('Sessão inválida.');
+     headers.Authorization='Bearer '+auth.access_token;
+     const list=await api('/rest/v1/rp_curral_fazendas?select=envio,fazenda,animais,criado&order=fazenda.asc');
+     if(!list.length)throw Error('Esta conta não tem fazendas disponíveis. Use o mesmo e-mail da Central.');
+     const idx=list.length===1?0:Number(prompt('Digite o número da fazenda:\n'+list.map((x,i)=>(i+1)+' • '+x.fazenda+' ('+x.animais+')').join('\n')))-1;
+     const choice=list[idx];if(!choice){info.textContent='Seleção cancelada.';return;}
+     info.textContent='Baixando '+choice.fazenda+' • '+choice.animais+' animais…';
+     const [p]=await api('/rest/v1/rp_curral_pacotes?tipo=eq.rebanho&select=envio,dados&envio=eq.'+encodeURIComponent(choice.envio));
+     if(!p||p.envio!==choice.envio||raw!==localStorage.getItem(LS_KEY))throw Error('A base mudou. Tente de novo.');
+     info.textContent=importCentral(p.dados,choice.fazenda,Number(choice.animais),p.envio);
+   }catch(e){info.textContent=e.name==='TypeError'?'Confira a internet e tente novamente.':e.message;}
+   finally{
+     if(headers.Authorization)fetch(url+'/auth/v1/logout?scope=local',{method:'POST',headers,redirect:'error'}).catch(()=>{});
+     button.disabled=false;
+   }
+ };
+})();
+
 // Cópias privadas. A sessão dura apenas uma operação.
 (function(){
   const panel=byId('cloud-panel'), output=byId('cpStatus');
@@ -2576,7 +2716,7 @@ window.acaoPrenha=function(tipo){
       output.textContent='Informe chave pública, e-mail, senha e propriedade.';return;
     }
     const raw=localStorage.getItem(LS_KEY);
-    const animais=Object.fromEntries(Object.entries(JSON.parse(raw||'{}').animals||{}).filter(([,a])=>getPropAnimal(a)===fazenda));
+    const animais=Object.fromEntries(Object.entries(campoDecode(raw||'{}').animals||{}).filter(([,a])=>getPropAnimal(a)===fazenda));
     const count=Object.keys(animais).length;
     if(push&&!count){output.textContent='Nenhuma matriz salva com esse nome de propriedade.';return;}
     if(push&&!confirm('Enviar '+count+' matrizes de '+fazenda+' para '+email+'?'))return;
@@ -2608,7 +2748,7 @@ window.acaoPrenha=function(tipo){
       for(const [k,a] of Object.entries(latest.animais)){
         if(!a||typeof a!=='object'||k in Object.prototype||getPropAnimal(a)!==fazenda)throw Error('Cópia inconsistente. Nada importado.');
         if(k in store.animals){
-          if(stable(animais[k])!==stable(a))throw Error('Conflito na matriz '+k+'. Nada foi alterado. Compare os backups.');
+          if(stable({...animais[k],history:animais[k]?.history||[]})!==stable({...a,history:a.history||[]}))throw Error('Conflito na matriz '+k+'. Nada foi alterado. Compare os backups.');
         }else{
           if(Object.values(animais).some(b=>animalMatchesId(b,b.id,a.id_visual||a.id||k)))throw Error('Matriz já cadastrada com outra chave. Nada importado.');
           add[k]=a;
@@ -3925,6 +4065,9 @@ function rp18MapCoreAnimal(ca){
 importJSON=function(text){
   try{
     var obj=JSON.parse(text),count=0,novos=0,atualizados=0,id,a;
+    if(Array.isArray(obj)&&Array.isArray(obj[1])&&obj[1].length){
+      alert(importCentral(obj,obj[1][0][0],obj[1].length,'arquivo'));return;
+    }
     /* Detecta REPROGEN CORE (schema diferente, animals é array) */
     var isCore=(obj.schema==='REPROGEN_DATA_CORE'||obj._schema==='REPROGEN_DATA_CORE')||(Array.isArray(obj.animals));
     if(isCore&&obj.animals){
@@ -4562,7 +4705,7 @@ function getStore(){
   try{ if(window.store&&window.store.animals) return window.store; }catch(e){}
   try{
     var raw=localStorage.getItem('reprogen_v10');
-    if(raw){var s=JSON.parse(raw);if(s&&s.animals)return s;}
+    if(raw){var s=window.campoDecode(raw);if(s&&s.animals)return s;}
   }catch(e){}
   return {animals:{},touros:[],protocolos:[],protocoloObs:{},meta:{}};
 }
@@ -4878,7 +5021,7 @@ function toExcelSerial(v){
 function getStore(){
   try{if(typeof store!=='undefined'&&store&&store.animals)return store;}catch(e){}
   try{if(window.store&&window.store.animals)return window.store;}catch(e){}
-  try{var raw=localStorage.getItem('reprogen_v10');if(raw){var s=JSON.parse(raw);if(s&&s.animals)return s;}}catch(e){}
+  try{var raw=localStorage.getItem('reprogen_v10');if(raw){var s=window.campoDecode(raw);if(s&&s.animals)return s;}}catch(e){}
   return {animals:{},touros:[],protocolos:[],protocoloObs:{},meta:{}};
 }
 
@@ -5097,7 +5240,7 @@ function getStore(){
   try{if(window.store&&window.store.animals)return window.store;}catch(e){}
   try{
     var raw=localStorage.getItem('reprogen_v10');
-    if(raw){var s=JSON.parse(raw);if(s&&s.animals)return s;}
+    if(raw){var s=window.campoDecode(raw);if(s&&s.animals)return s;}
   }catch(e){}
   return{animals:{},events:[],meta:{}};
 }
