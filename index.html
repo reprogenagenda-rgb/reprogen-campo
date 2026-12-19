@@ -11,7 +11,7 @@
 -->
 
 <!--
-  REPROGEN CAMPO 1.2.0 — STATUS PELA IATF VIGENTE
+  REPROGEN CAMPO 1.2.1 — STATUS PELA IATF VIGENTE
   Regra (Tomaz Maia): nao se faz IATF nova sem DG anterior -> a IATF VIGENTE (mais recente
   por data) define o status; DG anterior vira historico. Codigos de campo:
   1=prenha; 0=vazia; 0D=vazia+DESCARTE; 0B=vazia+BOI; branco/SDG/FALTOU/N VEIO = PENDENTE.
@@ -35,7 +35,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180x180.png">
 <link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152x152.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192x192.png">
-<title>REPROGEN CAMPO 1.2.0</title>
+<title>REPROGEN CAMPO 1.2.1</title>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script>/* XLSX.js 0.18.5 — inline offline */
 /*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
@@ -402,7 +402,7 @@ tr:last-child td{border-bottom:none}
 <body>
 
 <div class="topbar">
-  <div><div class="logo">REPROGEN</div><div class="ver">CAMPO 1.2.0</div></div>
+  <div><div class="logo">REPROGEN</div><div class="ver">CAMPO 1.2.1</div></div>
   <div class="kpis">
     <div class="kchip"><span>TOTAL</span><b id="kTotal">0</b></div>
     <div class="kchip"><span>DG PEND</span><b id="kPend">0</b></div>
@@ -2011,6 +2011,124 @@ function renderAC(boxId,list,onSel){
 }
 function hideAC(id){var b=byId(id);if(b)b.style.display='none';}
 
+
+/* ══ Consulta detalhada — touro e inseminação (1.2.1) ══
+   Só lê campos já existentes; não altera dados nem salvamento.
+   DG em branco = sem diagnóstico (nunca "vazia"); DG=0 é diagnóstico.
+   D0 não é IATF; MN fica à parte, fora de concepção. */
+function _cq(v){return String(v===null||v===undefined?'':v).replace(/^\s+|\s+$/g,'');}
+function _cqNum(v){var t=_cq(v);return t?t.replace('.',','):'';}
+function _cqTouroInfo(ia){
+  var nome=_cq(ia&&ia.touro),cad=nome?findTouro(nome):null;
+  if(!cad&&ia&&ia.codigoTouro)cad=findTouro(ia.codigoTouro);
+  var partes=[];
+  var raca=_cq(ia&&ia.racaTouro)||_cq(cad&&cad.raca);
+  var cod=_cq(ia&&ia.codigoTouro)||_cq(cad&&cad.codigo);
+  var cent=_cq(ia&&ia.central)||_cq(cad&&cad.central);
+  var part=_cq(ia&&ia.partida)||_cq(cad&&cad.ultimaPartida);
+  if(raca)partes.push(raca);
+  if(cod)partes.push('cód. '+cod);
+  if(cent)partes.push(cent);
+  if(part)partes.push('partida '+part);
+  return (nome||'—')+(partes.length?' ('+partes.join(' · ')+')':'');
+}
+function _cqCoberturas(a){
+  var lista=[],i,e,c;
+  function add(tipo,dados,origem,vigente){
+    if(!dados)return;
+    var data=tipo==='MN'?(_cq(dados.dataCobertura)||_cq(dados.dataCoberturaEstimada)||_cq(dados.data)):_cq(dados.dataIATF);
+    if(!data&&!_cq(dados.touro))return;
+    lista.push({tipo:tipo,d:dados,data:data,origem:origem,vigente:!!vigente,
+      estimada:tipo==='MN'&&!_cq(dados.dataCobertura)&&!!_cq(dados.dataCoberturaEstimada)});
+  }
+  add('IATF',a.iatf,'vigente',true);
+  add('MN',a.mn,'vigente',true);
+  var eh=(a.editHistory||[]);
+  for(i=0;i<eh.length;i++){e=eh[i]||{};
+    if(e.before&&e.before.iatf)add('IATF',e.before.iatf,'relançamento/edição',false);
+    if(e.before&&e.before.mn)add('MN',e.before.mn,'relançamento/edição',false);
+  }
+  var ca=(a.ciclosAnteriores||[]);
+  for(i=0;i<ca.length;i++){c=ca[i]||{};
+    add('IATF',c.iatf,'ciclo anterior',false);
+    add('MN',c.mn,'ciclo anterior',false);
+  }
+  var hist=(a.history||[]),vistos={};
+  for(i=0;i<lista.length;i++)vistos[lista[i].tipo+'|'+normTxt(lista[i].d.touro)]=1;
+  for(i=0;i<hist.length;i++){e=hist[i]||{};
+    if(e.type==='IATF'&&e.touro&&!vistos['IATF|'+normTxt(e.touro)]){
+      vistos['IATF|'+normTxt(e.touro)]=1;
+      lista.push({tipo:'IATF',d:{touro:e.touro,lote:e.lote,partida:e.partida},data:_cq(e.at).slice(0,10),origem:'histórico',vigente:false,estimada:false});
+    }
+  }
+  lista.sort(function(x,y){return String(y.data||'').localeCompare(String(x.data||''));});
+  return lista;
+}
+function consultaLinhas(a){
+  if(!a)return[];
+  var ctx=a.context||{},d0=a.d0||{},ia=a.iatf||{},mn=a.mn||{},dg=a.dg||{};
+  var L=[],partes=[];
+  function linha(rot,vals){var v=vals.filter(function(x){return _cq(x);});if(v.length)L.push(rot+'  '+v.join(' • '));}
+  L.push('— Consulta detalhada —');
+  linha('Animal:',[getPropAnimal(a),_cq(ctx.municipio||ctx.cidade),
+    (getLoteAnimal(a)?'Lote '+getLoteAnimal(a):''),
+    _cq(d0.categoria||ia.categoria||mn.categoria),
+    _cq(d0.raca||ia.raca||mn.raca),
+    (d0.ecc!==undefined&&_cq(d0.ecc)?'ECC '+_cqNum(d0.ecc):'')]);
+  linha('Protocolo:',[_cq(ctx.protocolo),_cq(ctx.protocoloDescricao)]);
+  linha('D0:',[(d0.dataD0?fmtDate(d0.dataD0):''),
+    (_cq(d0.dispositivo||ia.dispositivo)?'dispositivo '+displayUsoDispositivo(d0.dispositivo||ia.dispositivo):''),
+    (_cq(d0.ordemIATF||ia.ordemIATF)?'ordem '+displayOrdemIATF(d0.ordemIATF||ia.ordemIATF):''),
+    _cq(d0.obs)]);
+  var dgNorm=normDG(dg.resultado);
+  if(dgNorm||_cq(dg.resultado)){
+    linha('DG:',[_cq(dg.resultado),dg.dataDG?fmtDate(dg.dataDG):'',
+      _cq(dg.destino)?'destino '+_cq(dg.destino):'',
+      _cq(dg.ciclicidadeDG)?'ciclicidade '+_cq(dg.ciclicidadeDG):'',
+      _cq(dg.eccDG)?'ECC '+_cqNum(dg.eccDG):'',_cq(dg.obs)]);
+  }else{
+    L.push('DG  Sem DG — aguardando diagnóstico');
+  }
+  var cob=_cqCoberturas(a),i,c,dias,det;
+  if(cob.length)L.push('Histórico de inseminações/cobertura:');
+  for(i=0;i<cob.length;i++){c=cob[i];det=[];
+    dias=c.data?diffDays(c.data,isoToday()):null;
+    det.push((c.vigente?'★ vigente ':'')+c.tipo+' '+fmtDate(c.data)+(c.estimada?' (estimada)':'')+(dias!==null?' • '+dias+' dias':''));
+    det.push('touro '+_cqTouroInfo(c.d));
+    if(_cq(c.d.inseminador))det.push('inseminador '+_cq(c.d.inseminador));
+    if(_cq(c.d.ordemIATF))det.push('ordem '+displayOrdemIATF(c.d.ordemIATF));
+    if(_cq(c.d.lote))det.push('lote '+_cq(c.d.lote));
+    if(_cq(c.d.categoria))det.push(_cq(c.d.categoria));
+    if(_cq(c.d.dispositivo))det.push('dispositivo '+displayUsoDispositivo(c.d.dispositivo));
+    if(_cq(c.d.gnrh))det.push('GnRH '+_cq(c.d.gnrh));
+    if(_cq(c.d.cio))det.push('cio '+_cq(c.d.cio));
+    if(_cq(c.d.diamFolicular))det.push('folículo '+_cqNum(c.d.diamFolicular)+' mm');
+    if(c.vigente&&dgNorm)det.push('DG '+_cq(dg.resultado));
+    if(_cq(c.d.obs))det.push(_cq(c.d.obs));
+    det.push('origem: '+c.origem);
+    L.push('  '+det.join(' • '));
+  }
+  var porTouro={},ordem=[];
+  for(i=0;i<cob.length;i++){c=cob[i];
+    var nome=_cq(c.d.touro)||'—',chave=c.tipo+'|'+normTxt(nome);
+    if(!porTouro[chave]){porTouro[chave]={nome:nome,tipo:c.tipo,n:0,prenhe:false};ordem.push(chave);}
+    porTouro[chave].n++;
+    if(c.vigente&&dgNorm==='prenha')porTouro[chave].prenhe=true;
+  }
+  if(ordem.length){
+    partes=[];
+    for(i=0;i<ordem.length;i++){var t=porTouro[ordem[i]];
+      partes.push(t.nome+(t.tipo==='MN'?' (MN)':'')+': '+t.n+'x'+(t.prenhe?' • prenha na vigente':''));}
+    L.push('Resumo por touro neste animal:  '+partes.join('  |  '));
+  }
+  return L;
+}
+function consultaDetalhesHTML(a){
+  var L=consultaLinhas(a);
+  if(!L.length)return'';
+  return '<div class="consulta-detalhes" style="margin-top:8px;padding:8px;border-top:1px solid rgba(255,255,255,.14);font-size:13px;line-height:1.5;white-space:pre-wrap">'+escH(L.join('\n'))+'</div>';
+}
+
 function buildCard(id){
   var a=store.animals[id];if(!a)return null;
   var st=inferState(a);
@@ -2047,7 +2165,7 @@ function buildCard(id){
     '<div class="ac-kv"><div class="ac-key">DG</div><div class="ac-val">'+escH(dg)+'</div></div>'+
     '<div class="ac-kv"><div class="ac-key">DIAS</div><div class="ac-val">'+escH(dias)+'</div></div>'+
     partoInfo+
-  '</div>'+partoPreview;
+  '</div>'+partoPreview+consultaDetalhesHTML(a);
 }
 function showCard(cardId,id){ var c=byId(cardId);if(!c)return; if(!id||!store.animals[id]){c.className='animal-card';c.innerHTML='';return;} c.className='animal-card show';c.innerHTML=buildCard(id)||''; }
 
@@ -2556,6 +2674,7 @@ window.acaoPrenha=function(tipo){
       if(data)lines.push('Último DG na Central  '+data+' • '+res);
       if(parto)lines.push('Último parto na Central  '+parto);
     }
+    for(const cl of consultaLinhas(a))lines.push(cl);
     if(!p?.data&&dg.binario===1&&(base||a.central?.[6]))lines.push('Previsão de parto  '+fmtDate(addDias(base||normDF(a.central[6]),getGestacaoPadraoAtual()))+' ('+getGestacaoPadraoAtual()+' dias)');
     for(const b of [...(a.partosAnteriores||[]),p].filter(Boolean)){
       lines.push('Parto  '+fmtDate(b.data)+' • '+(b.tipo||b.sexoBez||''));
