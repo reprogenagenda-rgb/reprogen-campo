@@ -32,14 +32,14 @@ s=s.replace('    /* Backup padrão (animals é objeto) */',"""    if(obj && obj.
       navTo('base');alert('Importação concluída. '+rows.length+' matrizes. Confira a Consulta rápida.');return;
     }
     /* Backup padrão (animals é objeto) */""")
-s=s.replace("    _version:'10.20',","    _version:'1.1.0-android',protocoloObs:store.protocoloObs,")
+s=s.replace("    _version:'10.20',","    _version:'1.2.0-android',protocoloObs:store.protocoloObs,")
 s=s.replace('events:(store.events||[]).slice(-200)','events:(store.events||[])')
 s=s.replace('if(c.history&&c.history.length>3)c.history=c.history.slice(-3);','')
 s=s.replace('if(c.editHistory&&c.editHistory.length>30)c.editHistory=c.editHistory.slice(-30);','')
 s=s.replace('if(store.events.length>500)store.events=store.events.slice(-500);','')
 s=s.replace('<div class="cp row"><button id="cpRead">','''<div id="cpStart" hidden style="margin:8px 12px;padding:12px;background:#142635;border-radius:12px;color:#def;font:14px/1.4 system-ui">
-<strong>Reprogen Campo · Android 1.1</strong>
-<p style="margin:6px 0 10px">Já usa o Campo? No aplicativo anterior, abra Base e exporte o JSON. Selecione esse arquivo aqui.</p>
+<strong>Reprogen Campo · Android 1.2</strong>
+<p style="margin:6px 0 10px">Use Baixar da Central acima ou importe um backup JSON.</p>
 <button type="button" style="border:none;border-radius:8px;background:#71e7af;color:#08291d;font-weight:700;padding:12px" onclick="document.getElementById('fileInput').click()">Importar base do Campo</button>
 </div><div class="cp row"><button id="cpRead">''')
 s=s.replace('function renderAll(){','function renderAll(){byId("cpStart").hidden=Object.keys(store.animals).length>0;')
