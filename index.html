@@ -413,7 +413,44 @@ tr:last-child td{border-bottom:none}
 <div id="msgbar" class="msgbar"></div>
 <div id="rfidBadge" class="rfid-badge" onclick="toggleRFID()">BASTÃO OFF</div>
 
-<div class="content">
+<div class="content"><style>
+.cp{color:#e7f1fa;font:15px/1.45 system-ui;overflow-wrap:anywhere}
+.cp button,.cp input,.cp select,.cp textarea{border:1px solid #35495f;border-radius:11px;background:#162535;color:inherit;font:inherit;padding:10px;width:100%;min-width:0;min-height:46px;box-sizing:border-box}
+.cp button{font-weight:650;cursor:pointer}
+.cp .go{background:#71e7af;color:#08291d;border:none}
+.cp .row,.cp.row{display:flex;gap:8px;margin:8px 0}
+.cp.row{padding:0 12px;font-size:14px}
+.cp label,.cp small{display:block;color:#b4c7d8;margin:9px 0 4px;font-size:13px}
+.cp label>*{margin-top:4px;color:white}
+#cpBox{margin:auto;background:#0b1520;color-scheme:dark;border:1px solid #35495f;width:min(94vw,510px);max-height:92dvh;border-radius:20px;padding:0 16px 16px;overscroll-behavior:contain}
+#cpBox::backdrop{background:#020811cf}
+#cpBox header{display:flex;align-items:center;justify-content:space-between;background:#0b1520;position:sticky;top:0;padding:12px 0;font-size:19px;z-index:1}
+#cpList button{text-align:left;margin:4px 0}
+#cpInfo{white-space:pre-line;margin:10px 0;line-height:1.7}
+#cpMsg,#cpStatus{color:#ffcc77;white-space:pre-line}
+.cp [hidden]{display:none!important}
+</style>
+<div class="cp row"><button id="cpRead">Consulta rápida</button><button class="go" id="cpNew">Lançar parto</button></div>
+<dialog class="cp" id="cpBox">
+<header><strong id="cpTitle"></strong><button style="width:auto;font-size:14px" id="cpClose">Fechar</button></header>
+<div id="cpSearch">
+<select aria-label="Propriedade" id="cpFarm"></select>
+<label>Buscar matriz<input id="cpQ" type="search" placeholder="Brinco, RFID ou lote" autocomplete="off"></label>
+<small id="cpCount"></small><div id="cpList"></div><button id="cpMore" hidden>Mostrar mais 30</button>
+</div>
+<div id="cpDetail" hidden>
+<button id="cpBack">← Voltar à busca</button><div id="cpInfo"></div>
+<form id="cpForm" hidden>
+<label>Data do parto<input id="cpDay" type="date" required></label>
+<label>Tipo de parto<select id="cpType"><option>Normal</option><option>Assistido</option><option>Cesárea</option><option selected>Não informado</option></select></label>
+<label>Número de crias<select id="cpN"><option value="1">Uma</option><option value="2">Duas • gemelar</option></select></label>
+<div id="cpCalves"></div>
+<label>Observações<textarea id="cpObs" maxlength="500" rows="2"></textarea></label>
+<button class="go">Confirmar parto</button>
+</form></div>
+<p role="status" id="cpMsg"></p>
+</dialog>
+
 
 <!-- ══ D0 — SERVIÇO / IMPLANTE ══ -->
 <div id="pane-d0" class="pane active">
@@ -722,7 +759,7 @@ tr:last-child td{border-bottom:none}
       <label style="font-size:11px;font-weight:700;color:var(--muted);display:block;margin-bottom:3px">OBSERVAÇÃO</label>
       <input id="dgObsParto" class="chip-inp" type="text" placeholder="Ex: parto normal, auxílio…" style="background:var(--c1)">
     </div>
-    <button class="save-btn blue" style="margin-top:10px;margin-bottom:0" onclick="confirmarParto()">🐣 CONFIRMAR PARTO</button>
+    <button class="save-btn blue" style="margin-top:10px;margin-bottom:0" onclick="confirmarParto()">Revisar parto</button>
   </div>
 
   <div style="margin-bottom:10px">
@@ -807,27 +844,18 @@ tr:last-child td{border-bottom:none}
 
 <!-- ══ BASE ══ -->
 <div id="pane-base" class="pane">
-  <!-- ☁️ PAINEL NUVEM — FASE 1 (HTML estático, JS wired abaixo) -->
-  <div id="cloud-panel" style="margin:12px 0;padding:14px;background:#0a0e1a;border:1px solid #3a4060;border-radius:8px;font-size:13px;color:#ccc;">
-    <div style="font-weight:900;color:#f4a228;margin-bottom:10px;font-size:14px;">&#9729;&#65039; NUVEM <span style="font-size:10px;color:#555;font-weight:400">(Fase 1 &#8212; Sync Manual)</span></div>
-    <label style="font-size:11px;color:#888;display:block;margin-bottom:2px">URL Supabase</label>
-    <input id="cloud-url" type="text" placeholder="https://xxxxx.supabase.co" style="width:100%;padding:7px;background:#111;color:#0f0;border:1px solid #2a2e3e;border-radius:4px;font-family:monospace;font-size:12px;margin-bottom:8px">
-    <label style="font-size:11px;color:#888;display:block;margin-bottom:2px">Chave An&ocirc;nima</label>
-    <input id="cloud-key" type="password" placeholder="sb_publishable_..." style="width:100%;padding:7px;background:#111;color:#0f0;border:1px solid #2a2e3e;border-radius:4px;font-family:monospace;font-size:12px;margin-bottom:8px">
-    <label style="font-size:11px;color:#888;display:block;margin-bottom:2px">Fazenda</label>
-    <input id="cloud-farm" type="text" placeholder="ex: CHAO PRETO" style="width:100%;padding:7px;background:#111;color:#0f0;border:1px solid #2a2e3e;border-radius:4px;margin-bottom:8px">
-    <label style="font-size:11px;color:#888;display:block;margin-bottom:2px">Operador</label>
-    <input id="cloud-op" type="text" placeholder="seu nome" style="width:100%;padding:7px;background:#111;color:#0f0;border:1px solid #2a2e3e;border-radius:4px;margin-bottom:10px">
-    <div style="display:flex;gap:6px;margin-bottom:6px">
-      <button id="btn-cloud-save" onclick="window.reprogenCloudSave&&window.reprogenCloudSave()" style="flex:1;padding:9px;background:#2a6600;color:#fff;border:none;border-radius:5px;cursor:pointer;font-size:12px;font-weight:700">&#128190; Salvar Config</button>
-      <button id="btn-cloud-test" onclick="window.reprogenCloudTest&&window.reprogenCloudTest()" style="flex:1;padding:9px;background:#004488;color:#fff;border:none;border-radius:5px;cursor:pointer;font-size:12px;font-weight:700">&#128246; Testar</button>
-    </div>
-    <div style="display:flex;gap:6px">
-      <button id="btn-cloud-push" onclick="window.reprogenCloudPush&&window.reprogenCloudPush()" style="flex:1;padding:10px;background:#f4a228;color:#000;border:none;border-radius:5px;cursor:pointer;font-size:13px;font-weight:900">&#128228; Enviar p/ Nuvem</button>
-      <button id="btn-cloud-pull" onclick="window.reprogenCloudPull&&window.reprogenCloudPull()" style="flex:1;padding:10px;background:#0099ff;color:#000;border:none;border-radius:5px;cursor:pointer;font-size:13px;font-weight:900">&#128229; Baixar da Nuvem</button>
-    </div>
-  </div>
-
+<details class="cp" id="cloud-panel" style="margin:12px;padding:12px;background:#101d2c;border-radius:14px">
+<summary>☁ Cópias na nuvem por fazenda</summary>
+<small>Use sua conta confirmada do Supabase do Campo. Cada envio cria uma versão dos animais da fazenda. A cópia inclui os partos. Não inclui listas gerais nem o Resumo do Dia. Este aparelho mantém a base local ao sair.</small>
+<small><a style="color:#71e7af" href="https://supabase.com/dashboard/project/wvllsdbpujfzpnwincot/settings/api-keys" target="_blank" rel="noopener noreferrer">Ver chave publicável no Supabase</a> • use somente sb_publishable_</small>
+<label>Chave pública do projeto Campo<input id="cloud-key" placeholder="sb_publishable_…" autocomplete="off"></label>
+<label>E-mail<input type="email" id="cpEmail" autocomplete="username"></label>
+<label>Senha<input type="password" id="cpPass" autocomplete="current-password"></label>
+<label>Propriedade conforme cadastro<input id="cpProperty" list="cpProps"></label><datalist id="cpProps"></datalist>
+<div class="row"><button id="cpUpload" class="go">Enviar cópia</button><button id="cpDownload">Buscar cópia</button></div>
+<small>A busca só inclui animais ausentes. Se houver divergências, nenhum dado será substituído.</small>
+<p id="cpStatus" role="status"></p>
+</details>
 
   <!-- Import JSON/CSV próprio -->
   <div class="import-note">
@@ -1172,7 +1200,7 @@ function loadStore(){
   try{ var r=localStorage.getItem(LS_KEY); if(!r)return{animals:{},meta:{createdAt:isoToday()}}; return JSON.parse(r); }
   catch(e){ return{animals:{},meta:{createdAt:isoToday()}}; }
 }
-function saveStore(){
+function saveStore(strict){
   var s={animals:{},events:(store.events||[]).slice(-200),touros:(store.touros||[]),protocolos:(store.protocolos||[]),protocoloObs:(store.protocoloObs||{}),meta:store.meta},id,a,c,k;
   for(id in store.animals){
     a=store.animals[id]; c={};
@@ -1192,13 +1220,13 @@ function saveStore(){
     }
   }
   catch(e){
-    var m={animals:{},events:[],touros:(store.touros||[]),protocolos:(store.protocolos||[]),protocoloObs:(store.protocoloObs||{}),meta:store.meta};
-    for(id in store.animals){ a=store.animals[id]; m.animals[id]={id:a.id,state:a.state,context:a.context||{},d0:a.d0||null,iatf:a.iatf||null,mn:a.mn||null,dg:a.dg||null,parto:a.parto||null,history:[],editHistory:[]}; }
-    try{ localStorage.setItem(LS_KEY,JSON.stringify(m)); showMsg('Histórico compactado para liberar espaço','warn'); }
-    catch(e2){ showMsg('⚠ Base muito grande. EXPORTE AGORA e limpe.','err'); }
+    if(strict===true)return false;
+    showMsg('Sem espaço. Exporte a base antes de continuar.','err');
+    throw e;
   }
-  renderAll();
+  renderAll();return true;
 }
+
 function compactarBase(){ if(!confirm('Remover histórico para liberar espaço? Estado atual preservado.'))return; var id; for(id in store.animals)store.animals[id].history=[]; saveStore(); showMsg('Base compactada','ok'); }
 window.compactarBase=compactarBase;
 
@@ -1596,6 +1624,16 @@ function _doSaveD0(){
   };
   var protoD0=normProtocoloCodigo(v('d0Proto')), protoInfoD0=getProtocoloInfo(protoD0);
   ctx={ano:v('d0Ano'),regional:v('d0Regional'),estado:v('d0Estado'),municipio:v('d0Mun'),cidade:v('d0Mun'),propriedade:prop,protocolo:protoD0,protocoloDescricao:protoInfoD0.descricao,protocoloOrigem:protoInfoD0.ok?'LEGENDA_CONCEPT_PLUS':'MANUAL_NAO_ENCONTRADO'};
+  if(animal.parto&&animal.parto.data){
+    if(normDF(p.dataD0)<=normDF(animal.parto.data)||getPropAnimal(animal)!==prop.trim().toUpperCase()){
+      showMsg('Confira a propriedade e a data do novo D0 após o parto.','err');return;
+    }
+    if(!confirm('Iniciar novo ciclo de '+id+' e arquivar o ciclo anterior com o parto?'))return;
+    animal.partosAnteriores=(animal.partosAnteriores||[]).concat([animal.parto]);
+    animal.ciclosAnteriores=(animal.ciclosAnteriores||[]).concat([{d0:animal.d0,iatf:animal.iatf,mn:animal.mn,dg:animal.dg,parto:animal.parto,context:animal.context}]);
+    p.dataParto=animal.parto.data;p.dataPartoOrigem='REGISTRADO';
+    animal.parto=animal.iatf=animal.dg=animal.mn=null;
+  }
   animal.context=ctx; animal.d0=p;
   if(!animal.history)animal.history=[];
   if(!animal.editHistory)animal.editHistory=[];
@@ -1932,7 +1970,7 @@ function buildCard(id){
   var dias='—'; if(a.iatf&&a.iatf.dataIATF){var dd=diffDays(a.iatf.dataIATF,isoToday());if(dd!==null)dias=dd+' dias';}
   var partoInfo=a.parto?'<div class="ac-kv"><div class="ac-key">PARTO</div><div class="ac-val">'+escH(fmtDate(a.parto.data))+'</div></div>':'';
   var partoPreview='';
-  if(st==='prenha'||st==='parto'){
+  if(st==='prenha'){
     var dBaseP=(a.iatf&&a.iatf.dataIATF)||(a.mn&&(a.mn.dataCobertura||a.mn.dataCoberturaEstimada))||'';
     if(dBaseP){
       var gestP=getGestacaoPadraoAtual(),dBaseDate=parseDateSafe(dBaseP);
@@ -2405,18 +2443,192 @@ window.acaoPrenha=function(tipo){
   }
 };
 
-window.confirmarParto=function(){
-  var id=resolveIdForUse(v('dgId'),'dgId');if(!id)return;
-  var animal=getAnimal(id);
-  var dp=v('dgDataParto')||isoToday();
-  animal.parto={data:dp,sexoBez:v('dgSexoBez'),obs:v('dgObsParto'),registradoEm:nowStamp()};
-  animal.state=inferState(animal);
-  animal.history.push({type:'PARTO',at:nowStamp(),data:dp});
-  saveStore();vibrar('ok');showMsg('🐣 Parto registrado — '+id,'ok');
-  byId('dgPartoBlock').className='parto-block';
-  setv('dgDataParto','');setv('dgSexoBez','');setv('dgObsParto','');
-  resetDGPanel();
-};
+// Consulta e partos usam as chaves originais da base, inclusive IDs compostos.
+(function(){
+  const el=byId, box=el('cpBox'), form=el('cpForm');
+  let writing=false, selected, snapshot, index;
+  const visual=(a,k)=>a.id_visual||a.id||k;
+  const farm=a=>getPropAnimal(a)||'Sem propriedade';
+  const cover=a=>[a.iatf?.dataIATF,a.mn?.dataCobertura||a.mn?.dataCoberturaEstimada||a.mn?.data].map(normDF).sort().pop();
+  function status(a){
+    if(a.parto?.data)return 'Parto registrado';
+    return a.dg?getDGClassificacao(a).status:inferState(a).replace(/_/g,' ');
+  }
+  let limit=30;
+  el('cpMore').onclick=()=>{limit+=30;list(true);};
+  function list(more){
+    if(more!==true)limit=30;
+    const q=idCmp(normalizarIdLido(v('cpQ'))), f=v('cpFarm'), results=[];
+    for(const item of index){
+      if(f && item.farm!==f)continue;
+      if(!q||item.ids.some(t=>t.includes(q))||item.lot.includes(q))results.push(item);
+    }
+    results.sort((x,y)=>Number(y.ids.includes(q))-Number(x.ids.includes(q)));
+    el('cpCount').textContent=results.length?Math.min(limit,results.length)+' de '+results.length+' matrizes • selecione para abrir':index.length?'Nenhuma matriz encontrada.':'Importe os animais na aba Base ou cadastre pelo D0.';
+    el('cpMore').hidden=results.length<=limit;el('cpList').replaceChildren();
+    for(const {a,k} of results.slice(0,limit)){
+      const b=document.createElement('button'), small=document.createElement('small');
+      b.textContent=visual(a,k)+'  ·  '+status(a);
+      small.textContent=farm(a)+'  /  Lote '+(getLoteAnimal(a)||'—')+'  /  RFID '+(a.id_eletronico||'—');
+      b.append(small); b.onclick=()=>detail(k); el('cpList').append(b);
+    }
+  }
+  function search(message=''){
+    el('cpDetail').hidden=true; el('cpSearch').hidden=false;
+    el('cpQ').value=''; el('cpMsg').textContent=message;
+    index=Object.entries(store.animals).map(([k,a])=>({a,k,ids:animalIdList(a,k).map(idCmp),farm:farm(a),lot:idCmp(getLoteAnimal(a))}));
+    list();box.scrollTop=0;el('cpQ').focus();
+  }
+  function open(mode){
+    writing=mode;el('cpTitle').textContent=mode?'Lançar parto':'Consulta rápida';
+    const f=el('cpFarm'); f.replaceChildren(new Option('Todas as propriedades',''));
+    for(const p of [...new Set(Object.values(store.animals).map(farm))].sort())f.add(new Option(p,p));
+    box.showModal();search();
+  }
+  function calves(){
+    el('cpCalves').innerHTML=[0,1].map(i=>'<div id="cpBaby'+i+'"><label>Brinco da cria '+(i+1)+' (opcional)<input maxlength="48" id="cpTag'+i+'"></label><div class="row"><select aria-label="Sexo da cria '+(i+1)+'" id="cpSex'+i+'"><option value="">Sexo a confirmar</option><option value="macho">Macho</option><option value="femea">Fêmea</option></select><select aria-label="Condição da cria '+(i+1)+'" id="cpLife'+i+'"><option>Vivo</option><option>Natimorto</option><option selected>A confirmar</option></select></div></div>').join('');
+    el('cpBaby1').hidden=true;
+  }
+  function detail(k){
+    const a=store.animals[k],p=a.parto,base=cover(a),dg=getDGClassificacao(a);
+    selected=k;snapshot=localStorage.getItem(LS_KEY);
+    el('cpSearch').hidden=true;el('cpDetail').hidden=false;el('cpMsg').textContent='';
+    const lines=['Matriz '+visual(a,k)+' • '+status(a),farm(a)+' / Lote '+(getLoteAnimal(a)||'—'),'RFID '+(a.id_eletronico||a.rfid||'—'),
+      'D0  '+fmtDate(a.d0?.dataD0)+'  •  ECC '+(a.d0?.ecc||'—'),
+      'IATF  '+fmtDate(a.iatf?.dataIATF)+'  •  '+(a.iatf?.touro||'—'),
+      'Monta natural  '+fmtDate(a.mn?.dataCobertura||a.mn?.dataCoberturaEstimada||a.mn?.data)+'  •  '+(a.mn?.touro||'—'),
+      'DG  '+fmtDate(a.dg?.dataDG)+'  •  '+(dg.dg||'—')+'  /  Final '+(dg.dg_final||'—')];
+    if(!p?.data&&dg.binario===1&&base)lines.push('Previsão de parto  '+fmtDate(addDias(base,getGestacaoPadraoAtual()))+' ('+getGestacaoPadraoAtual()+' dias)');
+    for(const b of [...(a.partosAnteriores||[]),p].filter(Boolean)){
+      lines.push('Parto  '+fmtDate(b.data)+' • '+(b.tipo||b.sexoBez||''));
+      for(const c of b.crias||[])lines.push([c.brinco||'Sem brinco',c.sexo||'Sexo a confirmar',c.condicao].join(' · '));
+      if(b.obs)lines.push(b.obs);
+    }
+    el('cpInfo').textContent=lines.join('\n');
+    form.hidden=!writing||!!p?.data;
+    if(writing&&p?.data)el('cpMsg').textContent='Parto já lançado neste ciclo. Não será substituído.';
+    form.reset();calves();el('cpDay').max=el('cpDay').value=isoToday();box.scrollTop=0;
+  }
+  form.onsubmit=function(event){
+    event.preventDefault();
+    const a=store.animals[selected],day=v('cpDay'),n=Number(v('cpN')),crias=[];
+    const warn=t=>{el('cpMsg').textContent=t;el('cpMsg').scrollIntoView({block:'nearest'});};
+    if(!a||!writing||form.hidden||a.parto?.data)return warn('Confira a matriz e o ciclo.');
+    if(!day||normDF(day)!==day||day>isoToday()||day<=(cover(a)||'')||day<(normDF(a.dg?.dataDG)||'')||day<=(normDF(a.partosAnteriores?.slice(-1)[0]?.data)||''))return warn('Confira a data do parto, a cobertura e o DG.');
+    for(let i=0;i<n;i++){
+      const brinco=v('cpTag'+i);
+      if(brinco&&(crias.some(c=>idCmp(c.brinco)===idCmp(brinco))||index.some(x=>x.farm===farm(a)&&
+        (x.ids.includes(idCmp(brinco))||[x.a.parto,...(x.a.partosAnteriores||[])].some(p=>p?.crias?.some(c=>idCmp(c.brinco)===idCmp(brinco)))))))return warn('Brinco já utilizado nesta propriedade.');
+      crias.push({brinco,sexo:v('cpSex'+i),condicao:v('cpLife'+i)});
+    }
+    const alertDG=getDGClassificacao(a).binario===1?'':'Atenção, sem DG positivo vigente.\n';
+    if(!confirm(alertDG+'Registrar parto de '+visual(a,selected)+' em '+farm(a)+' no dia '+fmtDate(day)+'?'))return;
+    if(snapshot!==localStorage.getItem(LS_KEY)||stale)return warn('A base mudou. Recarregue antes de lançar.');
+    const parto={data:day,tipo:v('cpType'),sexoBez:n===2?'gemelar':crias[0].sexo,crias,obs:v('cpObs'),registradoEm:nowStamp()};
+    const events=store.events.slice();
+    store.animals[selected]={...a,parto,state:'parto',history:[...(a.history||[]),{type:'PARTO',at:parto.registradoEm,data:day}]};
+    pushEvent('PARTO',selected,getPropAnimal(a),getLoteAnimal(a),parto.sexoBez,{parto,obs:parto.obs});
+    if(!saveStore(true)){
+      store.animals[selected]=a;store.events=events;
+      return warn('Não foi salvo. Confira o espaço disponível e exporte a base.');
+    }
+    const msg='Parto salvo neste aparelho • '+visual(a,selected);
+    setv('dgDataParto','');setv('dgSexoBez','');setv('dgObsParto','');
+    byId('dgPartoBlock').className='parto-block';
+    search();el('cpCount').textContent=msg;vibrar('ok');
+  };
+  let stale=false;
+  window.addEventListener('storage',e=>{if(!e.key||e.key===LS_KEY)stale=true;});
+  el('cpN').onchange=()=>el('cpBaby1').hidden=v('cpN')!=='2';
+  el('cpRead').onclick=()=>open(false);el('cpNew').onclick=()=>open(true);
+  el('cpQ').oninput=list;el('cpFarm').onchange=list;
+  el('cpBack').onclick=()=>search();el('cpClose').onclick=()=>box.close();
+  window.confirmarParto=function(){
+    const q=v('dgId'),day=v('dgDataParto'),sex=v('dgSexoBez'),obs=v('dgObsParto');
+    open(true);el('cpQ').value=q;list();
+    const hits=index.filter(x=>x.ids.includes(idCmp(q)));
+    if(hits.length===1){
+      detail(hits[0].k);el('cpDay').value=day||isoToday();el('cpObs').value=obs;
+      if(sex==='gemelar'){el('cpN').value='2';el('cpN').onchange();}
+      else el('cpSex0').value=sex;
+    }
+  };
+})();
+// Cópias privadas. A sessão dura apenas uma operação.
+(function(){
+  const panel=byId('cloud-panel'), output=byId('cpStatus');
+  const url='https://wvllsdbpujfzpnwincot.supabase.co';
+  panel.ontoggle=()=>{
+    const list=byId('cpProps');list.replaceChildren();
+    for(const f of new Set(Object.values(store.animals).map(getPropAnimal)))if(f)list.append(new Option(f,f));
+    if(!panel.open)byId('cpPass').value='';
+  };
+  try{
+    const cfg=JSON.parse(localStorage.getItem('rg_cloud')||'{}');
+    byId('cloud-key').value=localStorage.getItem('campo_publica')||(cfg.url?.startsWith(url)&&cfg.key?.startsWith('sb_publishable_')?cfg.key:'');
+  }catch(e){}
+  function stable(obj){
+    return JSON.stringify(obj,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+  }
+  async function sync(push){
+    const key=v('cloud-key'), email=v('cpEmail'), password=byId('cpPass').value, fazenda=v('cpProperty').toUpperCase();
+    if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)||!email||!password||!fazenda){
+      output.textContent='Informe chave pública, e-mail, senha e propriedade.';return;
+    }
+    const raw=localStorage.getItem(LS_KEY);
+    const animais=Object.fromEntries(Object.entries(JSON.parse(raw||'{}').animals||{}).filter(([,a])=>getPropAnimal(a)===fazenda));
+    const count=Object.keys(animais).length;
+    if(push&&!count){output.textContent='Nenhuma matriz salva com esse nome de propriedade.';return;}
+    if(push&&!confirm('Enviar '+count+' matrizes de '+fazenda+' para '+email+'?'))return;
+    byId('cpUpload').disabled=byId('cpDownload').disabled=true;
+    byId('cpPass').value='';output.textContent='Conectando…';
+    const headers={apikey:key,'Content-Type':'application/json'};
+    async function request(path,body){
+      const r=await fetch(url+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
+      if(!r.ok)throw Error(r.status===409?'Nova versão em outro aparelho. Confira as cópias.':path.startsWith('/auth')?'Confira a chave, o e-mail confirmado e a senha.':'Falha na nuvem ('+r.status+').');
+      return r.status===201||r.status===204?null:r.json();
+    }
+    try{
+      const auth=await request('/auth/v1/token?grant_type=password',{email,password});
+      if(!auth.access_token||!auth.user?.id)throw Error('Sessão inválida.');
+      headers.Authorization='Bearer '+auth.access_token;
+      localStorage.setItem('campo_publica',key);
+      const path='/rest/v1/campo_copias', id='cpRev:'+auth.user.id+':'+fazenda;
+      const [latest]=await request(path+'?select='+(push?'versao':'versao,animais')+'&fazenda=eq.'+encodeURIComponent(fazenda)+'&order=versao.desc&limit=1');
+      if(raw!==localStorage.getItem(LS_KEY))throw Error('A base mudou. Tente novamente.');
+      if(push){
+        const versao=(latest?.versao||0)+1;
+        if(latest&&Number(localStorage.getItem(id))!==latest.versao)throw Error('Há outra versão na nuvem. Busque a cópia antes de enviar.');
+        await request(path,{fazenda,versao,animais});
+        localStorage.setItem(id,String(versao));
+        output.textContent=count+' matrizes enviadas • versão '+versao;return;
+      }
+      if(!latest)throw Error('Nenhuma cópia nesta conta e propriedade.');
+      const add=Object.create(null);
+      for(const [k,a] of Object.entries(latest.animais)){
+        if(!a||typeof a!=='object'||k in Object.prototype||getPropAnimal(a)!==fazenda)throw Error('Cópia inconsistente. Nada importado.');
+        if(k in store.animals){
+          if(stable(animais[k])!==stable(a))throw Error('Conflito na matriz '+k+'. Nada foi alterado. Compare os backups.');
+        }else{
+          if(Object.values(animais).some(b=>animalMatchesId(b,b.id,a.id_visual||a.id||k)))throw Error('Matriz já cadastrada com outra chave. Nada importado.');
+          add[k]=a;
+        }
+      }
+      const n=Object.keys(add).length;
+      if(n){
+        if(!confirm('Incluir '+n+' matrizes de '+fazenda+' neste aparelho?'))return;
+        const previous=store.animals;store.animals={...previous,...add};
+        if(!saveStore(true)){store.animals=previous;throw Error('Sem espaço. Não importado.');}
+      }
+      localStorage.setItem(id,String(latest.versao));
+      output.textContent=n+' matrizes incluídas • versão '+latest.versao;
+    }catch(e){output.textContent=e.message||'Confira a conexão.';}
+    finally{
+      if(headers.Authorization)fetch(url+'/auth/v1/logout?scope=local',{method:'POST',headers,redirect:'error'}).catch(()=>{});
+      byId('cpUpload').disabled=byId('cpDownload').disabled=false;}
+  }
+  byId('cpUpload').onclick=()=>sync(true);byId('cpDownload').onclick=()=>sync(false);
+})();
 
 function getPendingIds(){var ids=[],id;for(id in store.animals)if(inferState(store.animals[id])==='aguardando_dg')ids.push(id);ids.sort();return ids;}
 
@@ -2912,6 +3124,7 @@ function pf(row,al){
 
 function normDG(v){
   v=String(v||'').toLowerCase().replace(/^\s+|\s+$/g,'');
+  if(v==='perda'||v==='sdg')return v;
   if(v==='1'||v==='prenha'||v==='gestante'||v==='positivo') return 'prenha';
   if(v==='0'||v==='vazia'||v==='negativo') return 'vazia';
   return '';
@@ -3852,7 +4065,7 @@ function rp22FmtDate(v){
   return('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear();
 }
 function rp22PrevisaoParto(a){
-  var st=inferState(a); if(st!=='prenha'&&st!=='parto')return'—';
+  var st=inferState(a); if(st!=='prenha')return'—';
   var dBase=(a.iatf&&a.iatf.dataIATF)||(a.mn&&(a.mn.dataCobertura||a.mn.dataCoberturaEstimada))||'';
   if(!dBase)return'—';
   var gestP=getGestacaoPadraoAtual(),d=parseDateSafe(dBase); if(!d)return'—';
@@ -4907,7 +5120,7 @@ function eventosDeHoje(){
     if(!ev||!ev.at)continue;
     if(isImportado(ev))continue;
     /* at é ISO timestamp: "2025-08-10T14:32:00.000Z" */
-    var dia=T(ev.at).slice(0,10);
+    var stamp=new Date(ev.at),dia=stamp.getFullYear()+'-'+pad(stamp.getMonth()+1)+'-'+pad(stamp.getDate());
     if(dia===h)out.push(ev);
   }
   return out;
@@ -4997,7 +5210,7 @@ function tabelaGrupo(titulo,evs,cols){
   var i,ev,hora;
   for(i=0;i<evs.length;i++){
     ev=evs[i];
-    hora=T(ev.at||'').slice(11,16)||'—';
+    hora=new Date(ev.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
     var bg=i%2===0?'#0f172a':'#111827';
     h+='<tr style="background:'+bg+';">';
     /* coluna ID sempre presente */
@@ -5009,6 +5222,8 @@ function tabelaGrupo(titulo,evs,cols){
       h+='<td style="padding:5px 8px;color:#e2e8f0;">'+esc(T(ev.touro||'—'))+'</td>';
       h+='<td style="padding:5px 8px;color:#94a3b8;font-size:11px;">'+esc(T(ev.partida||'—'))+'</td>';
       h+='<td style="padding:5px 8px;">'+badge(ev.resultado)+'</td>';
+    }else if(tp==='PARTO'){
+      h+='<td>'+esc(T(ev.lote))+'</td><td colspan="2">'+esc(T(ev.resultado||'Sexo a confirmar'))+' '+esc(T(ev.parto&&ev.parto.data))+'</td>';
     }else if(tp==='DG'||tp==='MN_DG'){
       h+='<td style="padding:5px 8px;font-size:11px;color:#94a3b8;">'+esc(T(ev.lote||'—'))+'</td>';
       h+='<td style="padding:5px 8px;" colspan="2">'+badge(ev.resultado)+'</td>';
@@ -5173,107 +5388,7 @@ window.rg25ResumoDia=resumoDia;
 
 /* ============================================================
 
-/* ===== REPROGEN CLOUD F1 ===== */
-(function(){
-  var _CLS='rg_cloud', _CST='reprogen_v10';
-  function _gcfg(){try{return JSON.parse(localStorage.getItem(_CLS)||'{}');}catch(e){return {};}}
-  function _scfg(c){try{localStorage.setItem(_CLS,JSON.stringify(c));}catch(e){}}
-  function _xb(u){if(!u)return '';while(u.length>0&&u.charAt(u.length-1)==='/'){u=u.slice(0,u.length-1);}return u;}
-  function _hsh(s){var h=5381,j=0;for(j=0;j<s.length;j++){h=(h*33+s.charCodeAt(j))&0x7FFFFFFF;}return h.toString(36);}
-  function _xhr(m,u,hdrs,body,ok,fail){
-    var x=new XMLHttpRequest();
-    x.onload=function(){if(x.status>=200&&x.status<300){ok(x.responseText,x.status);}else{fail(x.status,x.responseText);}};
-    x.onerror=function(){fail(0,'Erro de rede');};
-    x.open(m,u,true);
-    for(var k in hdrs){x.setRequestHeader(k,hdrs[k]);}
-    x.send(body);
-  }
-  function _ah(c){return{'apikey':c.key,'Authorization':'Bearer '+c.key};}
 
-  window.reprogenCloudSave=function(){
-    var c={
-      url:(document.getElementById('cloud-url')||{}).value||'',
-      key:(document.getElementById('cloud-key')||{}).value||'',
-      fazenda:(document.getElementById('cloud-farm')||{}).value||'',
-      operador:(document.getElementById('cloud-op')||{}).value||''
-    };
-    _scfg(c);
-    alert('Config salva!\nFazenda: '+(c.fazenda||'(vazio)')+'\nURL: '+(c.url?'OK':'(vazio)'));
-  };
-
-  window.reprogenCloudTest=function(){
-    var c=_gcfg();
-    if(!c.url||!c.key){alert('Salve a config primeiro!');return;}
-    _xhr('GET',_xb(c.url)+'/rest/v1/reprogen_eventos?select=evento_id&limit=1',_ah(c),null,
-      function(r,s){alert('CONEXAO OK! Status: '+s);},
-      function(s,e){alert('Erro '+s+':\n'+(e||'').slice(0,200));});
-  };
-
-  window.reprogenCloudPush=function(){
-    var c=_gcfg();
-    if(!c.url||!c.key){alert('Salve a config primeiro!');return;}
-    if(!navigator.onLine){alert('Sem conexao!');return;}
-    var raw=localStorage.getItem(_CST);
-    if(!raw){alert('Sem dados locais. Importe a planilha.');return;}
-    var st,an,evs=[],id,a,aid,faz=c.fazenda||'';
-    try{st=JSON.parse(raw);}catch(ex){alert('Erro parse:\n'+ex.message);return;}
-    an=st.animals||{};
-    var ac=Object.keys(an).length;
-    if(ac===0){
-      alert('Animais: 0\nChaves: '+Object.keys(st).join(',')+'\nImporte em modo Historico.');
-      return;
-    }
-    var sid=Object.keys(an)[0], sa=an[sid];
-    for(id in an){
-      if(!an.hasOwnProperty(id)){continue;}
-      a=an[id]; if(!a){continue;}
-      aid=a.id||a.id_visual||id;
-      if(a.d0)  evs.push({evento_id:faz+'|'+aid+'|D0|'+(a.d0.dataD0||'')+'|'+_hsh(JSON.stringify(a.d0)),fazenda:faz,id_animal:aid,tipo:'D0',data_evento:a.d0.dataD0||'',payload:a.d0,operador:c.operador||'',origem:'REPROGEN_CAMPO',dispositivo:'PWA'});
-      if(a.iatf)evs.push({evento_id:faz+'|'+aid+'|IATF|'+(a.iatf.dataIATF||'')+'|'+_hsh(JSON.stringify(a.iatf)),fazenda:faz,id_animal:aid,tipo:'IATF',data_evento:a.iatf.dataIATF||'',payload:a.iatf,operador:c.operador||'',origem:'REPROGEN_CAMPO',dispositivo:'PWA'});
-      if(a.mn)  evs.push({evento_id:faz+'|'+aid+'|MN|'+(a.mn.data||'')+'|'+_hsh(JSON.stringify(a.mn)),fazenda:faz,id_animal:aid,tipo:'MN',data_evento:a.mn.data||'',payload:a.mn,operador:c.operador||'',origem:'REPROGEN_CAMPO',dispositivo:'PWA'});
-      if(a.dg)  evs.push({evento_id:faz+'|'+aid+'|DG|'+(a.dg.dataDG||'')+'|'+_hsh(JSON.stringify(a.dg)),fazenda:faz,id_animal:aid,tipo:'DG',data_evento:a.dg.dataDG||'',payload:a.dg,operador:c.operador||'',origem:'REPROGEN_CAMPO',dispositivo:'PWA'});
-      if(a.parto)evs.push({evento_id:faz+'|'+aid+'|PARTO|'+(a.parto.data||'')+'|'+_hsh(JSON.stringify(a.parto)),fazenda:faz,id_animal:aid,tipo:'PARTO',data_evento:a.parto.data||'',payload:a.parto,operador:c.operador||'',origem:'REPROGEN_CAMPO',dispositivo:'PWA'});
-    }
-    if(evs.length===0){
-      alert('Animais: '+ac+'\nPrimeiro: '+sid+'\nCampos: '+Object.keys(sa||{}).join(',')+'\nevs=0');
-      return;
-    }
-    var hdrs={'apikey':c.key,'Authorization':'Bearer '+c.key,'Content-Type':'application/json','Prefer':'resolution=ignore-duplicates'};
-    _xhr('POST',_xb(c.url)+'/rest/v1/reprogen_eventos',hdrs,JSON.stringify(evs),
-      function(){alert('ENVIADOS!\n'+evs.length+' eventos para a nuvem.');},
-      function(s,e){alert('Erro '+s+':\n'+(e||'').slice(0,200));});
-  };
-
-  window.reprogenCloudPull=function(){
-    var c=_gcfg();
-    if(!c.url||!c.key){alert('Salve a config primeiro!');return;}
-    if(!c.fazenda){alert('Defina a fazenda!');return;}
-    if(!navigator.onLine){alert('Sem conexao!');return;}
-    _xhr('GET',_xb(c.url)+'/rest/v1/reprogen_eventos?fazenda=eq.'+encodeURIComponent(c.fazenda)+'&select=*',_ah(c),null,
-      function(r){
-        var evs,byA={},st2,an2,cnt=0,i,e2,aid2,b;
-        try{evs=JSON.parse(r);}catch(ex){alert('Erro parse:\n'+ex.message);return;}
-        for(i=0;i<evs.length;i++){e2=evs[i];byA[e2.id_animal]=byA[e2.id_animal]||{};byA[e2.id_animal][e2.tipo.toLowerCase()]=e2.payload;}
-        try{st2=JSON.parse(localStorage.getItem(_CST)||'{}');}catch(ex){alert('Erro store:\n'+ex.message);return;}
-        an2=st2.animals||{};
-        for(aid2 in byA){if(!an2[aid2]){continue;}b=byA[aid2];
-          if(b.d0)an2[aid2].d0=b.d0; if(b.iatf)an2[aid2].iatf=b.iatf;
-          if(b.mn)an2[aid2].mn=b.mn; if(b.dg)an2[aid2].dg=b.dg;
-          if(b.parto)an2[aid2].parto=b.parto; cnt++;}
-        st2.animals=an2; localStorage.setItem(_CST,JSON.stringify(st2));
-        alert('ATUALIZADOS!\n'+evs.length+' de '+cnt+' matrizes.\nRecarregando...');
-        location.reload();
-      },
-      function(s,e){alert('Erro '+s+':\n'+(e||'').slice(0,200));});
-  };
-
-  try{
-    var _c=_gcfg(),_u=document.getElementById('cloud-url'),_k=document.getElementById('cloud-key');
-    var _f=document.getElementById('cloud-farm'),_op=document.getElementById('cloud-op');
-    if(_u&&_c.url)_u.value=_c.url; if(_k&&_c.key)_k.value=_c.key;
-    if(_f&&_c.fazenda)_f.value=_c.fazenda; if(_op&&_c.operador)_op.value=_c.operador;
-  }catch(e){}
-})();
 /* ===== FIM CLOUD F1 ===== */
 
 })();
