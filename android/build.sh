@@ -4,7 +4,7 @@ SDK="${ANDROID_HOME:?}"
 BT="$SDK/build-tools/35.0.0"
 PLATFORM="$SDK/platforms/android-35/android.jar"
 mkdir -p out/{classes,dex,assets}
-cp index.html out/assets/index.html
+python3 android/prepare.py
 "$BT/aapt2" compile --dir android/res -o out/resources.zip
 "$BT/aapt2" link -o out/Campo-unsigned.apk -I "$PLATFORM" --manifest android/AndroidManifest.xml -A out/assets out/resources.zip
 javac -source 8 -target 8 -bootclasspath "$PLATFORM" -d out/classes android/*.java
