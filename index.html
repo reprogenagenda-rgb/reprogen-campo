@@ -11,7 +11,7 @@
 -->
 
 <!--
-  REPROGEN CAMPO PWA V1.0.3 — CONSULTA DETALHADA (TOURO/INSEMINAÇÃO) + STATUS PELA IATF VIGENTE
+  REPROGEN CAMPO PWA V1.0.2 — STATUS PELA IATF VIGENTE
   Regra (Tomaz Maia): nao se faz IATF nova sem DG anterior -> a IATF VIGENTE (mais recente
   por data) define o status; DG anterior vira historico. Codigos de campo:
   1=prenha; 0=vazia; 0D=vazia+DESCARTE; 0B=vazia+BOI; branco/SDG/FALTOU/N VEIO = PENDENTE.
@@ -35,7 +35,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180x180.png">
 <link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152x152.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192x192.png">
-<title>REPROGEN CAMPO PWA V1.0.3</title>
+<title>REPROGEN CAMPO PWA V1.0.2</title>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script>/* XLSX.js 0.18.5 — inline offline */
 /*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
@@ -132,21 +132,6 @@ body{display:flex;flex-direction:column;font-family:var(--ui);color:var(--txt)}
 .ac-kv{flex:1;min-width:80px}
 .ac-key{color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
 .ac-val{font-weight:700;font-size:13px}
-
-/* Consulta detalhada — touro e inseminacao (V1.0.3) */
-.consulta-det{margin-top:8px;border-top:1px solid var(--bd);padding-top:8px}
-.consulta-det .cd-title{font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin:6px 0 4px}
-.consulta-det .cd-row{display:flex;justify-content:space-between;gap:10px;font-size:12px;line-height:1.55}
-.consulta-det .cd-label{color:var(--muted);font-weight:700}
-.consulta-det .cd-val{font-weight:700;text-align:right;word-break:break-word}
-.consulta-det .cd-ia{border:1px solid var(--bd);border-radius:10px;padding:7px 9px;margin:6px 0;background:rgba(255,255,255,.02)}
-.consulta-det .cd-ia.vigente{border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.07)}
-.consulta-det .cd-ia-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:800;font-size:12.5px}
-.consulta-det .cd-badge{display:inline-block;padding:1px 7px;border-radius:20px;font-size:9.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:rgba(34,197,94,.18);color:#4ade80}
-.consulta-det .cd-badge.mn{background:rgba(139,92,246,.18);color:#c4b5fd}
-.consulta-det .cd-badge.ant{background:var(--c3);color:var(--muted)}
-.consulta-det .cd-sub{font-size:11.5px;color:var(--muted);line-height:1.6}
-.consulta-det .cd-sub b{color:var(--txt)}
 
 /* Badges */
 .badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
@@ -417,7 +402,7 @@ tr:last-child td{border-bottom:none}
 <body>
 
 <div class="topbar">
-  <div><div class="logo">REPROGEN</div><div class="ver">PWA V1.0.3</div></div>
+  <div><div class="logo">REPROGEN</div><div class="ver">PWA V1.0.2</div></div>
   <div class="kpis">
     <div class="kchip"><span>TOTAL</span><b id="kTotal">0</b></div>
     <div class="kchip"><span>DG PEND</span><b id="kPend">0</b></div>
@@ -1938,167 +1923,6 @@ function renderAC(boxId,list,onSel){
 }
 function hideAC(id){var b=byId(id);if(b)b.style.display='none';}
 
-
-/* ══ CONSULTA DETALHADA — TOURO E INSEMINAÇÃO (V1.0.3) ══════════
-   Só leitura: usa campos já existentes (a.iatf, a.mn, a.dg, a.d0,
-   a.context, a.history, a.editHistory, store.events, store.touros).
-   DG em branco = sem diagnóstico (nunca "vazia"); D0 não é IATF;
-   MN é mostrado à parte e não entra em concepção. */
-function cdTxt(vl){ return String(vl==null?'':vl).replace(/^\s+|\s+$/g,''); }
-function cdRow(label,val){ val=cdTxt(val); if(!val)return''; return'<div class="cd-row"><span class="cd-label">'+escH(label)+'</span><span class="cd-val">'+escH(val)+'</span></div>'; }
-function cdDGTexto(a){
-  var d=(a&&a.dg)||{}, r=cdTxt(d.resultado||d.dg||'').toLowerCase();
-  if(!r)return'Sem DG — aguardando diagnóstico';
-  if(r==='prenha'||r==='1'||r==='gestante')return'Prenha';
-  if(r==='vazia'||r==='0')return'Vazia'+(d.destino?(' → '+d.destino):'');
-  if(r==='sdg')return'SDG — sem diagnóstico conclusivo';
-  if(r==='perda')return'Perda gestacional';
-  return cdTxt(d.resultado||d.dg);
-}
-function cdColetarIAs(a,id){
-  var lista=[],vistos={},i,e,h,ev;
-  function chave(en){ return en.tipo+'|'+cdTxt(en.data)+'|'+normTxt(en.touro)+'|'+normTxt(en.partida); }
-  function add(en){
-    if(!en||(!cdTxt(en.touro)&&!cdTxt(en.data)))return;
-    var k=chave(en); if(vistos[k])return; vistos[k]=1; lista.push(en);
-  }
-  function deIATF(p,vigente,origem){
-    if(!p)return;
-    add({tipo:'IATF',vigente:!!vigente,origem:origem||cdTxt(p.origem),
-      data:cdTxt(p.dataIATF||p.data),touro:cdTxt(p.touro),inseminador:cdTxt(p.inseminador),
-      partida:cdTxt(p.partida),codigoTouro:cdTxt(p.codigoTouro),central:cdTxt(p.central),
-      racaTouro:cdTxt(p.racaTouro),lote:cdTxt(p.lote),ordem:cdTxt(p.ordemIATF),
-      dispositivo:cdTxt(p.dispositivo),categoria:cdTxt(p.categoria),raca:cdTxt(p.raca),
-      gnrh:cdTxt(p.gnrh),cio:cdTxt(p.cio),
-      foliculo:(p.diamFolicular===''||p.diamFolicular==null)?'':String(p.diamFolicular).replace('.',','),
-      obs:cdTxt(p.obs)});
-  }
-  function deMN(p,vigente){
-    if(!p)return;
-    add({tipo:'MN',vigente:!!vigente,origem:'Monta natural',
-      data:cdTxt(p.dataCobertura||p.data||p.dataCoberturaEstimada),
-      estimada:(!p.dataCobertura&&!p.data&&!!p.dataCoberturaEstimada),
-      touro:cdTxt(p.touro),lote:cdTxt(p.lote),categoria:cdTxt(p.categoria),
-      raca:cdTxt(p.raca),obs:cdTxt(p.obs)});
-  }
-  deIATF(a.iatf,true,'');
-  deMN(a.mn,true);
-  var eh=a.editHistory||[];
-  for(i=0;i<eh.length;i++){ e=eh[i]; if(e&&e.before){ deIATF(e.before.iatf,false,'IA anterior (relançamento/edição)'); deMN(e.before.mn,false); } }
-  /* Histórico/eventos: só entram se o touro ainda não apareceu,
-     para não duplicar a IA vigente já detalhada acima. */
-  function touroJaVisto(t){ var n=normTxt(t),j; if(!n)return true;
-    for(j=0;j<lista.length;j++)if(normTxt(lista[j].touro)===n)return true; return false; }
-  var hist=a.history||[];
-  for(i=0;i<hist.length;i++){ h=hist[i];
-    if(h&&(h.type==='IATF'||h.type==='IMPORT_IATF')&&!touroJaVisto(h.touro)){
-      add({tipo:'IATF',vigente:false,origem:'Histórico do animal',
-        data:cdTxt(h.dataIATF||h.data||(h.at?String(h.at).slice(0,10):'')),
-        touro:cdTxt(h.touro),partida:cdTxt(h.partida),lote:cdTxt(h.lote)});
-    }
-  }
-  var evs=(typeof store!=='undefined'&&store.events)||[];
-  for(i=0;i<evs.length;i++){ ev=evs[i];
-    if(ev&&ev.tipo==='IATF'&&normId(ev.animalId)===normId(id)&&!touroJaVisto(ev.touro)){
-      add({tipo:'IATF',vigente:false,origem:'Evento registrado',
-        data:cdTxt(ev.dataIATF||(ev.at?String(ev.at).slice(0,10):'')),
-        touro:cdTxt(ev.touro),partida:cdTxt(ev.partida),
-        codigoTouro:cdTxt(ev.codigoTouro),central:cdTxt(ev.central),lote:cdTxt(ev.lote)});
-    }
-  }
-  lista.sort(function(x,y){
-    var dx=parseDateSafe(x.data),dy=parseDateSafe(y.data);
-    if(dx&&dy)return dy.getTime()-dx.getTime();
-    if(dx)return -1; if(dy)return 1; return 0;
-  });
-  return lista;
-}
-function cdDetalheTouro(en){
-  var cod=en.codigoTouro||'',cent=en.central||'',raca=en.racaTouro||'',obsCad='';
-  if((!cod||!cent||!raca)&&typeof findTouro==='function'){
-    var t=findTouro(en.touro);
-    if(t){ if(!cod)cod=cdTxt(t.codigo); if(!cent)cent=cdTxt(t.central);
-           if(!raca)raca=cdTxt(t.raca); obsCad=cdTxt(t.obs); }
-  }
-  var partes=[];
-  if(raca)partes.push(raca);
-  if(cod)partes.push('cód. '+cod);
-  if(cent)partes.push(cent);
-  if(en.partida)partes.push('partida '+en.partida);
-  var h=partes.length?('<div class="cd-sub">Touro: <b>'+escH(partes.join(' · '))+'</b></div>'):'';
-  if(obsCad&&obsCad!=='Importado Concept Plus')h+='<div class="cd-sub">Cadastro do touro: '+escH(obsCad)+'</div>';
-  return h;
-}
-function consultaDetalheHTML(a,id){
-  if(!a)return'';
-  var ctx=a.context||{},d0=a.d0||{},dg=a.dg||{};
-  var h='<div class="consulta-det">';
-  h+='<div class="cd-title">Consulta — animal</div>';
-  h+=cdRow('Propriedade',ctx.propriedade);
-  h+=cdRow('Município',ctx.municipio||ctx.cidade);
-  h+=cdRow('Lote / retiro',getLoteAnimal(a));
-  h+=cdRow('Categoria',(a.iatf&&a.iatf.categoria)||d0.categoria||(a.mn&&a.mn.categoria));
-  h+=cdRow('Raça',(a.iatf&&a.iatf.raca)||d0.raca||(a.mn&&a.mn.raca));
-  h+=cdRow('ECC',dg.eccDG||d0.ecc);
-  h+=cdRow('Protocolo',ctx.protocolo?(ctx.protocolo+(ctx.protocoloDescricao?(' — '+ctx.protocoloDescricao):'')):'');
-  h+=cdRow('Data do D0',d0.dataD0?fmtDate(d0.dataD0):'');
-  h+=cdRow('Dispositivo',(a.iatf&&a.iatf.dispositivo)||d0.dispositivo);
-  h+=cdRow('Ordem da IATF',(a.iatf&&a.iatf.ordemIATF)||d0.ordemIATF);
-
-  h+='<div class="cd-title">Diagnóstico de gestação</div>';
-  h+=cdRow('DG',cdDGTexto(a));
-  h+=cdRow('Data do DG',dg.dataDG?fmtDate(dg.dataDG):'');
-  h+=cdRow('Destino',dg.destino);
-  h+=cdRow('Ciclicidade no DG',dg.ciclicidadeDG);
-  h+=cdRow('Obs. do DG',dg.obs);
-
-  var ias=cdColetarIAs(a,id),i,en;
-  h+='<div class="cd-title">Inseminações e cobertura ('+ias.length+')</div>';
-  if(!ias.length)h+='<div class="cd-sub">Nenhuma inseminação ou cobertura registrada para este animal.</div>';
-  for(i=0;i<ias.length;i++){ en=ias[i];
-    var dias=en.data?diffDays(en.data,isoToday()):null;
-    h+='<div class="cd-ia'+(en.vigente?' vigente':'')+'">';
-    h+='<div class="cd-ia-head"><span>'+(en.tipo==='MN'?'🐂 Monta natural':'💉 IATF')+' · '+escH(en.touro||'touro não informado')+'</span>'+
-       (en.vigente?'<span class="cd-badge'+(en.tipo==='MN'?' mn':'')+'">Vigente</span>':'<span class="cd-badge ant">Anterior</span>')+'</div>';
-    h+='<div class="cd-sub">Data: <b>'+escH(en.data?fmtDate(en.data):'não informada')+'</b>'+
-       (en.estimada?' (cobertura estimada)':'')+
-       (dias!==null&&dias>=0?(' · há <b>'+dias+' dias</b>'):'')+'</div>';
-    h+=cdDetalheTouro(en);
-    if(en.inseminador)h+='<div class="cd-sub">Inseminador: <b>'+escH(en.inseminador)+'</b></div>';
-    var extra=[];
-    if(en.ordem)extra.push('ordem '+en.ordem);
-    if(en.lote)extra.push('lote '+en.lote);
-    if(en.categoria)extra.push(en.categoria);
-    if(en.dispositivo)extra.push('dispositivo '+en.dispositivo);
-    if(en.gnrh)extra.push('GnRH '+en.gnrh);
-    if(en.cio)extra.push('cio '+en.cio);
-    if(en.foliculo)extra.push('folículo '+en.foliculo+' mm');
-    if(extra.length)h+='<div class="cd-sub">'+escH(extra.join(' · '))+'</div>';
-    if(en.vigente)h+='<div class="cd-sub">DG desta cobertura: <b>'+escH(cdDGTexto(a))+'</b>'+(dg.dataDG?(' em '+escH(fmtDate(dg.dataDG))):'')+'</div>';
-    if(en.obs)h+='<div class="cd-sub">Obs.: '+escH(en.obs)+'</div>';
-    if(en.origem)h+='<div class="cd-sub">Origem: '+escH(en.origem)+'</div>';
-    h+='</div>';
-  }
-
-  /* Resumo por touro neste animal (MN à parte, fora de concepção) */
-  var porTouro={},ordemT=[];
-  for(i=0;i<ias.length;i++){ en=ias[i]; if(!cdTxt(en.touro))continue;
-    var k=normTxt(en.touro)+'|'+en.tipo;
-    if(!porTouro[k]){ porTouro[k]={nome:en.touro,tipo:en.tipo,vezes:0,prenha:0}; ordemT.push(k); }
-    porTouro[k].vezes++;
-    if(en.vigente&&cdDGTexto(a)==='Prenha')porTouro[k].prenha++;
-  }
-  if(ordemT.length){
-    h+='<div class="cd-title">Resumo por touro neste animal</div>';
-    for(i=0;i<ordemT.length;i++){ var r=porTouro[ordemT[i]];
-      h+=cdRow(r.nome+(r.tipo==='MN'?' (MN)':''),
-        r.vezes+(r.vezes===1?' vez':' vezes')+(r.prenha?' · prenha na vigente':''));
-    }
-  }
-  h+='</div>';
-  return h;
-}
-
 function buildCard(id){
   var a=store.animals[id];if(!a)return null;
   var st=inferState(a);
@@ -2135,7 +1959,7 @@ function buildCard(id){
     '<div class="ac-kv"><div class="ac-key">DG</div><div class="ac-val">'+escH(dg)+'</div></div>'+
     '<div class="ac-kv"><div class="ac-key">DIAS</div><div class="ac-val">'+escH(dias)+'</div></div>'+
     partoInfo+
-  '</div>'+partoPreview+consultaDetalheHTML(a,id);
+  '</div>'+partoPreview;
 }
 function showCard(cardId,id){ var c=byId(cardId);if(!c)return; if(!id||!store.animals[id]){c.className='animal-card';c.innerHTML='';return;} c.className='animal-card show';c.innerHTML=buildCard(id)||''; }
 
